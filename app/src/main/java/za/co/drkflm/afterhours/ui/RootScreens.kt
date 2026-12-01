@@ -6,6 +6,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -95,20 +100,48 @@ import kotlin.coroutines.resume
             }
         }
     }
-    NightBackground {
-        when {
-            vm.phase.value == SessionPhase.Loading -> LaunchScreen()
-            vm.phase.value == SessionPhase.SignedOut -> AuthScreen(vm)
-            locked -> LockScreen(authenticating, authError, unlock)
-            !vm.canEnter -> LivenessGateScreen(vm)
-            else -> MainTabs(vm, lockEnabled, setLock)
+    Box(Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = vm.phase.value,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(350)) },
+            label = "aftrhrs-session-phase"
+        ) { phase ->
+            when (phase) {
+                SessionPhase.Loading -> LaunchScreen()
+                SessionPhase.SignedOut -> NightBackground { AuthScreen(vm) }
+                SessionPhase.SignedIn -> NightBackground {
+                    when {
+                        locked -> LockScreen(authenticating, authError, unlock)
+                        !vm.canEnter -> LivenessGateScreen(vm)
+                        else -> MainTabs(vm, lockEnabled, setLock)
+                    }
+                }
+            }
         }
         vm.error.value?.let { message -> AlertDialog(onDismissRequest={vm.error.value=null}, confirmButton={TextButton(onClick={vm.error.value=null}){Text("OK")}}, title={Text("AFTRHRS")}, text={Text(message)}) }
     }
 }
 
-@Composable private fun LaunchScreen() = Column(Modifier.fillMaxSize(), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
-    Image(painterResource(R.drawable.crescent_logo), "AFTRHRS", Modifier.fillMaxWidth(.65f), contentScale=ContentScale.Fit); Spacer(Modifier.height(20.dp)); CircularProgressIndicator(color=HotPink)
+@Composable private fun LaunchScreen() {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val imageWidth = 941.dp
+        val imageHeight = 1672.dp
+        val scale = maxOf(maxWidth.value / imageWidth.value, maxHeight.value / imageHeight.value)
+        val renderedWidth = imageWidth * scale
+        val renderedHeight = imageHeight * scale
+        val imageTop = (maxHeight - renderedHeight) / 2
+
+        Image(
+            painter = painterResource(R.drawable.splash_neon_moon),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier.align(Alignment.Center).size(renderedWidth, renderedHeight)
+        )
+        AFTRHRSNeonLoader(
+            modifier = Modifier.align(Alignment.TopCenter).offset(y = 1240.dp * scale + imageTop - 24.dp)
+        )
+    }
 }
 
 @Composable private fun LockScreen(busy: Boolean, error: String?, unlock: () -> Unit) = Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
