@@ -280,7 +280,7 @@ private fun JsonObject.publicString(key:String):String? = publicProfileText(strO
         dismissButton={TextButton(onClick={safety=false}){Text("Cancel")}}
     )
     reportWithBlock?.let { blockAfterReport ->
-        val reasons=listOf("Fake Profile","Inappropriate content","Scam or commercial","Identity-based hate","Underage")
+        val reasons=listOf("Fake Profile","Inappropriate content","Scam or commercial","Identity-based hate","Underage","Suspected underage member","Child sexual abuse or exploitation (CSAE)","Child sexual abuse material (CSAM)","Grooming or sexual solicitation of a minor")
         AlertDialog(
             onDismissRequest={reportWithBlock=null},
             title={Text("Report member")},
