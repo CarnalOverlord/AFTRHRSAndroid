@@ -122,7 +122,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: ApiException) {
             // Only an explicit authentication failure invalidates the local session.
             // Network failures and temporary server errors must not sign members out.
-            if (generation == sessionGeneration && e.statusCode?.let(ApiErrorPolicy::revokesSession) == true) invalidateSession()
+            if (generation == sessionGeneration && e.status?.let(ApiErrorPolicy::revokesSession) == true) invalidateSession()
             throw e
         }
     }
