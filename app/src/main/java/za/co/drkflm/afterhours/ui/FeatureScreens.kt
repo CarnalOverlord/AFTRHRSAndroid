@@ -87,7 +87,14 @@ private fun chatLink(body:String):String?=chatUrlPattern.find(body)?.value?.trim
 
 @Composable private fun Header(title:String,subtitle:String?=null,action:(@Composable () -> Unit)?=null){Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=Color.White);subtitle?.let{Text(it,color=Muted)}};action?.invoke()}}
 @Composable private fun authenticatedImageModel(url:String?):ImageRequest { val context=LocalContext.current; return ImageRequest.Builder(context).data(ApiClient.mediaUrl(url)).httpHeaders(ApiClient.imageHeaders()).memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).build() }
-@Composable private fun Avatar(url:String?,modifier:Modifier=Modifier.size(62.dp)){AsyncImage(authenticatedImageModel(url),null,modifier.clip(CircleShape).background(Raised),contentScale=ContentScale.Crop)}
+@Composable private fun ProtectedMediaImage(model:ImageRequest,contentDescription:String?,modifier:Modifier,contentScale:ContentScale){
+    var unavailable by remember(model.hashCode()){mutableStateOf(false)}
+    Box(modifier.background(Raised),contentAlignment=Alignment.Center){
+        AsyncImage(model,contentDescription,Modifier.matchParentSize(),contentScale=contentScale,onError={unavailable=true})
+        if(unavailable)Text("Media unavailable",Modifier.padding(8.dp),color=Muted,style=MaterialTheme.typography.bodySmall)
+    }
+}
+@Composable private fun Avatar(url:String?,modifier:Modifier=Modifier.size(62.dp)){ProtectedMediaImage(authenticatedImageModel(url),null,modifier.clip(CircleShape),contentScale=ContentScale.Crop)}
 
 private data class DiscoveryFilters(val online:Boolean=false,val minAge:String="18",val maxAge:String="99",val bodyType:String="",val minHeight:String="",val maxHeight:String="",val minWeight:String="",val maxWeight:String="",val relationshipStatus:String="",val race:String="",val bodyHair:String="",val religion:String="",val tribes:Set<String> = emptySet(),val circumcisionStatus:String="",val position:String="",val kinks:Set<String> = emptySet(),val lookingFor:String="",val interests:String="",val photo:String="all")
 private fun canonicalEthnicity(value:String):String=if(value.equals("European",ignoreCase=true))"Caucasian" else value
@@ -229,7 +236,7 @@ private fun discoveryPath(radius:Int,filters:DiscoveryFilters,advanced:Boolean):
         when {
             busy && profile==null -> CircularProgressIndicator(color=Color.White,modifier=Modifier.size(28.dp),strokeWidth=2.dp)
             profile!=null -> {
-                AsyncImage(authenticatedImageModel(profile.strOrNull("photo")),null,Modifier.fillMaxSize().clickable{open(profile)},contentScale=ContentScale.Crop)
+                ProtectedMediaImage(authenticatedImageModel(profile.strOrNull("photo")),null,Modifier.fillMaxSize().clickable{open(profile)},contentScale=ContentScale.Crop)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha=.06f),.25f to Color.Transparent,.55f to Color.Black.copy(alpha=.15f),1f to Color.Black.copy(alpha=.88f))))
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start=16.dp,end=16.dp,bottom=13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -276,7 +283,7 @@ private fun positionGlyph(position:String)=when(position){"Top"->"↑";"Top / Ve
     val position=p.strOrNull("position").visibleProfileValue()?.takeUnless{it=="Prefer not to say"}
     val status=p.strOrNull("circumcisionStatus")?.takeIf{it=="Cut"||it=="Uncut"}
     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(Raised).border(if(p.bool("chatted"))2.5.dp else 1.dp,if(p.bool("chatted"))Electric else Color.White.copy(alpha=.12f),shape).clickable(onClick=open)){
-        AsyncImage(authenticatedImageModel(p.strOrNull("photo")),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+        ProtectedMediaImage(authenticatedImageModel(p.strOrNull("photo")),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent,.46f to Color.Black.copy(alpha=.12f),1f to Color.Black.copy(alpha=.96f))))
         Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(43.dp).clip(CircleShape).background(Color(0xBB333039)).clickable(enabled=!liking){
             liking=true;scope.launch {try {ApiClient.request("likes/${p.str("id")}",if(liked)HttpMethod.Delete else HttpMethod.Post);liked=!liked}catch(_:Exception){}finally{liking=false}}
@@ -430,7 +437,7 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
         BackHandler{fullScreenPhoto=-1}
         androidx.compose.ui.window.Dialog(onDismissRequest={fullScreenPhoto=-1},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
             Box(Modifier.fillMaxSize().background(Color.Black).clickable{fullScreenPhoto=-1},contentAlignment=Alignment.Center){
-                AsyncImage(authenticatedImageModel(p?.array("photos")?.getOrNull(fullScreenPhoto)?.jsonObject?.strOrNull("url")),"Profile photo",Modifier.fillMaxSize().padding(12.dp),contentScale=ContentScale.Fit)
+                ProtectedMediaImage(authenticatedImageModel(p?.array("photos")?.getOrNull(fullScreenPhoto)?.jsonObject?.strOrNull("url")),"Profile photo",Modifier.fillMaxSize().padding(12.dp),contentScale=ContentScale.Fit)
                 IconButton({fullScreenPhoto=-1},Modifier.align(Alignment.TopEnd).padding(12.dp).background(Color.Black.copy(alpha=.55f),CircleShape)){Icon(Icons.Default.Close,"Close full screen photo",tint=Color.White)}
             }
         }
@@ -447,7 +454,7 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
                 val pagerState=androidx.compose.foundation.pager.rememberPagerState(pageCount={photos.size})
                 Box(Modifier.fillMaxWidth().height(430.dp)){
                     androidx.compose.foundation.pager.HorizontalPager(state=pagerState,modifier=Modifier.fillMaxSize()) { page ->
-                        AsyncImage(authenticatedImageModel(photos[page].jsonObject.str("url")),"Profile photo",Modifier.fillMaxSize().clickable{fullScreenPhoto=page},contentScale=ContentScale.Crop)
+                        ProtectedMediaImage(authenticatedImageModel(photos[page].jsonObject.str("url")),"Profile photo",Modifier.fillMaxSize().clickable{fullScreenPhoto=page},contentScale=ContentScale.Crop)
                     }
                     if(photos.size>1){
                         Row(Modifier.align(Alignment.BottomCenter).padding(bottom=12.dp).background(Color.Black.copy(alpha=.6f),RoundedCornerShape(20.dp)).padding(horizontal=12.dp,vertical=7.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
@@ -968,10 +975,10 @@ private fun replySnippet(m:JsonObject):String = when {
                 }
                 kind=="IMAGE"||kind=="GIF" -> {
                     var fullScreen by remember(body){mutableStateOf(false)}
-                    AsyncImage(authenticatedImageModel(body),"Chat image",Modifier.fillMaxWidth().heightIn(min=120.dp,max=320.dp).clip(RoundedCornerShape(12.dp)).clickable{fullScreen=true},contentScale=ContentScale.Fit)
+                    ProtectedMediaImage(authenticatedImageModel(body),"Chat image",Modifier.fillMaxWidth().heightIn(min=120.dp,max=320.dp).clip(RoundedCornerShape(12.dp)).clickable{fullScreen=true},contentScale=ContentScale.Fit)
                     if(fullScreen) androidx.compose.ui.window.Dialog(onDismissRequest={fullScreen=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
                         Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center){
-                            AsyncImage(authenticatedImageModel(body),"Full size chat image",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+                            ProtectedMediaImage(authenticatedImageModel(body),"Full size chat image",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
                             IconButton({fullScreen=false},Modifier.align(Alignment.TopEnd).padding(16.dp)){Icon(Icons.Default.Close,"Close image",tint=Color.White)}
                         }
                     }
@@ -1155,7 +1162,7 @@ private fun replySnippet(m:JsonObject):String = when {
         if(photos.isEmpty())Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("This Vault has no photos.",color=Muted)}
         else LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
             items(photos.size,key={index->photos[index].jsonObject.str("id")}){index->
-                AsyncImage(authenticatedImageModel(photos[index].jsonObject.strOrNull("url")),"Vault photo ${index+1}",Modifier.fillMaxWidth().heightIn(min=220.dp,max=520.dp).clip(RoundedCornerShape(16.dp)).background(Raised).clickable{fullScreenPhoto=index},contentScale=ContentScale.Fit)
+                ProtectedMediaImage(authenticatedImageModel(photos[index].jsonObject.strOrNull("url")),"Vault photo ${index+1}",Modifier.fillMaxWidth().heightIn(min=220.dp,max=520.dp).clip(RoundedCornerShape(16.dp)).background(Raised).clickable{fullScreenPhoto=index},contentScale=ContentScale.Fit)
             }
         }
     }
@@ -1163,7 +1170,7 @@ private fun replySnippet(m:JsonObject):String = when {
         val index=fullScreenPhoto
         androidx.compose.ui.window.Dialog(onDismissRequest={fullScreenPhoto=-1},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
             Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center){
-                AsyncImage(authenticatedImageModel(photosImageUrl(gallery,index)),"Full-screen Vault photo",Modifier.fillMaxSize().padding(12.dp),contentScale=ContentScale.Fit)
+                ProtectedMediaImage(authenticatedImageModel(photosImageUrl(gallery,index)),"Full-screen Vault photo",Modifier.fillMaxSize().padding(12.dp),contentScale=ContentScale.Fit)
                 IconButton({fullScreenPhoto=-1},Modifier.align(Alignment.TopEnd).padding(12.dp).background(Color.Black.copy(alpha=.62f),CircleShape)){Icon(Icons.Default.Close,"Close full-screen photo",tint=Color.White)}
                 if(gallery.array("photos").size>1){
                     IconButton({fullScreenPhoto=(index-1+gallery.array("photos").size)%gallery.array("photos").size},Modifier.align(Alignment.CenterStart).padding(8.dp).background(Color.Black.copy(alpha=.55f),CircleShape)){Icon(Icons.Default.ChevronLeft,"Previous photo",tint=Color.White)}
@@ -1256,7 +1263,7 @@ private suspend fun saveAndSendUri(context:Context,uri:Uri,conversationId:String
                     val photo=items[index].jsonObject
                     val photoId=photo.str("id")
                     Row(Modifier.fillMaxWidth().clickable(enabled=!busy&&photoId.isNotBlank()){busy=true;select(photoId)}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
-                        if(photo.str("url").endsWith(".mp4")) Box(Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).background(Raised),contentAlignment=Alignment.Center){Icon(Icons.Default.PlayCircle,"Video",tint=Lavender)} else AsyncImage(authenticatedImageModel(photo.strOrNull("url")),null,Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Crop)
+                        if(photo.str("url").endsWith(".mp4")) Box(Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).background(Raised),contentAlignment=Alignment.Center){Icon(Icons.Default.PlayCircle,"Video",tint=Lavender)} else ProtectedMediaImage(authenticatedImageModel(photo.strOrNull("url")),null,Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Crop)
                         Spacer(Modifier.width(12.dp))
                         Text(if(quickie)"Send as Quickie 😈" else if(photo.str("url").endsWith(".mp4"))"Send saved video" else "Send saved photo",color=Color.White)
                     }
@@ -1790,13 +1797,13 @@ private fun profileViewTime(value:String?):String?=value?.let{runCatching{DateUt
     message?.let{AlertDialog(onDismissRequest={message=null},confirmButton={TextButton({message=null}){Text("OK")}},title={Text("Admin review")},text={Text(it)})}
 }
 
-@Composable private fun AdminPhotoQueue(photos:JsonArray,select:(JsonObject)->Unit){LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){if(photos.isEmpty())item{AdminEmptyState(Icons.Default.PhotoLibrary,"No profile photos are waiting for review.")};items(photos.size){index->val photo=photos[index].jsonObject;val user=photo.objectOrNull("user");Column(Modifier.fillMaxWidth().glassCard(),verticalArrangement=Arrangement.spacedBy(10.dp)){AsyncImage(authenticatedImageModel(photo.strOrNull("url")),"Pending profile photo",Modifier.fillMaxWidth().heightIn(min=220.dp,max=430.dp).clip(RoundedCornerShape(18.dp)).clickable{select(photo)},contentScale=ContentScale.Crop);Text(user?.objectOrNull("profile")?.strOrNull("displayName")?:user?.strOrNull("email")?:"Member",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium);profileViewTime(photo.strOrNull("createdAt"))?.let{Text("Submitted $it",color=Muted)};ElectricButton({select(photo)},Modifier.fillMaxWidth()){Text("Review photo")}}}}}
+@Composable private fun AdminPhotoQueue(photos:JsonArray,select:(JsonObject)->Unit){LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){if(photos.isEmpty())item{AdminEmptyState(Icons.Default.PhotoLibrary,"No profile photos are waiting for review.")};items(photos.size){index->val photo=photos[index].jsonObject;val user=photo.objectOrNull("user");Column(Modifier.fillMaxWidth().glassCard(),verticalArrangement=Arrangement.spacedBy(10.dp)){ProtectedMediaImage(authenticatedImageModel(photo.strOrNull("url")),"Pending profile photo",Modifier.fillMaxWidth().heightIn(min=220.dp,max=430.dp).clip(RoundedCornerShape(18.dp)).clickable{select(photo)},contentScale=ContentScale.Crop);Text(user?.objectOrNull("profile")?.strOrNull("displayName")?:user?.strOrNull("email")?:"Member",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium);profileViewTime(photo.strOrNull("createdAt"))?.let{Text("Submitted $it",color=Muted)};ElectricButton({select(photo)},Modifier.fillMaxWidth()){Text("Review photo")}}}}}
 
 @Composable private fun AdminIdentityQueue(members:List<JsonObject>,select:(JsonObject)->Unit){LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){if(members.isEmpty())item{AdminEmptyState(Icons.Default.Badge,"No identity submissions are waiting for review.")};items(members.size){index->val member=members[index];val verification=member.objectOrNull("verification");val evidence=member.objectOrNull("_count")?.int("verificationEvidence")?:0;Column(Modifier.fillMaxWidth().glassCard(),verticalArrangement=Arrangement.spacedBy(6.dp)){Text(member.objectOrNull("profile")?.strOrNull("displayName")?:member.strOrNull("email")?:"Member",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium);member.strOrNull("email")?.let{Text(it,color=Muted)};Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){AssistChip({},label={Text(verification?.str("status")?:"PENDING")});AssistChip({},label={Text("$evidence / 3 images")})};profileViewTime(verification?.strOrNull("submittedAt"))?.let{Text("Submitted $it",color=Muted,style=MaterialTheme.typography.bodySmall)};ElectricButton({select(member)},Modifier.fillMaxWidth(),enabled=evidence==3){Text(if(evidence==3)"Review identity"else"Waiting for all evidence")}}}}}
 
 @Composable private fun AdminEmptyState(icon:androidx.compose.ui.graphics.vector.ImageVector,text:String){Box(Modifier.fillMaxWidth().padding(vertical=70.dp),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){Icon(icon,null,tint=Muted,modifier=Modifier.size(58.dp));Text(text,color=Muted,textAlign=androidx.compose.ui.text.style.TextAlign.Center)}}}
 
-@Composable private fun PhotoReviewDialog(photo:JsonObject,busy:Boolean,dismiss:()->Unit,decide:(String,String)->Unit){var note by remember(photo){mutableStateOf("")};AlertDialog(onDismissRequest={if(!busy)dismiss()},title={Text("Profile photo review")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){AsyncImage(authenticatedImageModel(photo.strOrNull("url")),"Profile photo awaiting moderation",Modifier.fillMaxWidth().heightIn(min=280.dp,max=470.dp).clip(RoundedCornerShape(16.dp)),contentScale=ContentScale.Fit);OutlinedTextField(note,{note=it.take(500)},label={Text("Reason if rejecting")},minLines=3,modifier=Modifier.fillMaxWidth())}},dismissButton={OutlinedButton({decide("REJECTED",note.trim())},enabled=!busy&&note.isNotBlank()){Text("Reject")}},confirmButton={ElectricButton({decide("APPROVED",note.trim())},enabled=!busy){Text(if(busy)"Saving…"else"Approve")}})}
+@Composable private fun PhotoReviewDialog(photo:JsonObject,busy:Boolean,dismiss:()->Unit,decide:(String,String)->Unit){var note by remember(photo){mutableStateOf("")};AlertDialog(onDismissRequest={if(!busy)dismiss()},title={Text("Profile photo review")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){ProtectedMediaImage(authenticatedImageModel(photo.strOrNull("url")),"Profile photo awaiting moderation",Modifier.fillMaxWidth().heightIn(min=280.dp,max=470.dp).clip(RoundedCornerShape(16.dp)),contentScale=ContentScale.Fit);OutlinedTextField(note,{note=it.take(500)},label={Text("Reason if rejecting")},minLines=3,modifier=Modifier.fillMaxWidth())}},dismissButton={OutlinedButton({decide("REJECTED",note.trim())},enabled=!busy&&note.isNotBlank()){Text("Reject")}},confirmButton={ElectricButton({decide("APPROVED",note.trim())},enabled=!busy){Text(if(busy)"Saving…"else"Approve")}})}
 
 @Composable private fun IdentityReviewDialog(member:JsonObject,busy:Boolean,dismiss:()->Unit,decide:(String,String)->Unit){
     var note by remember(member){mutableStateOf("")}
@@ -1808,7 +1815,7 @@ private fun profileViewTime(value:String?):String?=value?.let{runCatching{DateUt
             Text(member.objectOrNull("profile")?.strOrNull("displayName")?:member.strOrNull("email")?:"Member",fontWeight=FontWeight.Bold)
             listOf("id-front" to "ID front","id-back" to "ID back","selfie-with-id" to "Selfie holding ID").forEach{(slug,label)->
                 Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
-                    AsyncImage(authenticatedImageModel("/api/v1/admin/verifications/$id/evidence/$slug"),label,Modifier.fillMaxWidth().heightIn(min=190.dp,max=360.dp).clip(RoundedCornerShape(14.dp)),contentScale=ContentScale.Fit)
+                    ProtectedMediaImage(authenticatedImageModel("/api/v1/admin/verifications/$id/evidence/$slug"),label,Modifier.fillMaxWidth().heightIn(min=190.dp,max=360.dp).clip(RoundedCornerShape(14.dp)),contentScale=ContentScale.Fit)
                     Text(label,color=Lavender,fontWeight=FontWeight.SemiBold)
                 }
             }
@@ -1955,7 +1962,7 @@ private val defaultProfileAvatars = listOf(
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         EditorSection("Profile photos"){
             val primaryId=photos.map{it.jsonObject}.firstOrNull{it.str("moderationStatus")=="APPROVED"}?.str("id")
-            if(photos.isNotEmpty())Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)){photos.forEachIndexed{index,item->val photo=item.jsonObject;val approved=photo.str("moderationStatus")=="APPROVED";val primary=photo.str("id")==primaryId;Column(Modifier.width(132.dp).border(if(primary)2.dp else 1.dp,if(primary)Electric else Color.White.copy(alpha=.14f),RoundedCornerShape(16.dp)).padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){Box{AsyncImage(authenticatedImageModel(photo.strOrNull("url")),null,Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Crop);IconButton({photoBusy=true;vm.runTask{try{ApiClient.request("profiles/photos/${photo.str("id")}",HttpMethod.Delete);vm.refresh();photos=vm.user.value?.array("photos")?:JsonArray(emptyList())}finally{photoBusy=false}}},Modifier.align(Alignment.TopEnd).size(30.dp).background(Color.Black.copy(alpha=.7f),CircleShape),enabled=!photoBusy){Icon(Icons.Default.Close,"Remove photo",tint=Color.White,modifier=Modifier.size(17.dp))};if(primary)Text("PRIMARY",color=Color.White,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold,modifier=Modifier.align(Alignment.BottomStart).padding(6.dp).background(Electric,RoundedCornerShape(50)).padding(horizontal=7.dp,vertical=3.dp))};Text(if(approved)if(primary)"Default photo"else"Approved"else photo.str("moderationStatus").lowercase().replaceFirstChar{it.uppercase()},color=if(primary)Lavender else Muted,style=MaterialTheme.typography.labelSmall);Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){IconButton({movePhoto(index,index-1)},enabled=!photoBusy&&index>0){Icon(Icons.Default.ChevronLeft,"Move left")};IconButton({movePhoto(index,index+1)},enabled=!photoBusy&&index<photos.lastIndex){Icon(Icons.Default.ChevronRight,"Move right")}};OutlinedButton({makePrimary(photo)},Modifier.fillMaxWidth(),enabled=!photoBusy&&approved&&!primary,contentPadding=PaddingValues(horizontal=5.dp,vertical=2.dp)){Icon(Icons.Default.Star,null,Modifier.size(16.dp));Text(if(primary)" Primary"else" Make primary",style=MaterialTheme.typography.labelSmall)}}}};Text("Use the arrows to arrange your photos. Your primary approved photo appears first on your profile.",color=Muted,style=MaterialTheme.typography.bodySmall);OutlinedButton({picker.launch("image/*")},Modifier.fillMaxWidth(),enabled=!photoBusy){Icon(Icons.Default.AddPhotoAlternate,null);Text(" Add profile photo")};OutlinedButton({showAvatarPicker=true},Modifier.fillMaxWidth(),enabled=!photoBusy){Icon(Icons.Default.AccountCircle,null);Text(" Choose an AFTRHRS avatar")}}
+            if(photos.isNotEmpty())Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)){photos.forEachIndexed{index,item->val photo=item.jsonObject;val approved=photo.str("moderationStatus")=="APPROVED";val primary=photo.str("id")==primaryId;Column(Modifier.width(132.dp).border(if(primary)2.dp else 1.dp,if(primary)Electric else Color.White.copy(alpha=.14f),RoundedCornerShape(16.dp)).padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){Box{ProtectedMediaImage(authenticatedImageModel(photo.strOrNull("url")),null,Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Crop);IconButton({photoBusy=true;vm.runTask{try{ApiClient.request("profiles/photos/${photo.str("id")}",HttpMethod.Delete);vm.refresh();photos=vm.user.value?.array("photos")?:JsonArray(emptyList())}finally{photoBusy=false}}},Modifier.align(Alignment.TopEnd).size(30.dp).background(Color.Black.copy(alpha=.7f),CircleShape),enabled=!photoBusy){Icon(Icons.Default.Close,"Remove photo",tint=Color.White,modifier=Modifier.size(17.dp))};if(primary)Text("PRIMARY",color=Color.White,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold,modifier=Modifier.align(Alignment.BottomStart).padding(6.dp).background(Electric,RoundedCornerShape(50)).padding(horizontal=7.dp,vertical=3.dp))};Text(if(approved)if(primary)"Default photo"else"Approved"else photo.str("moderationStatus").lowercase().replaceFirstChar{it.uppercase()},color=if(primary)Lavender else Muted,style=MaterialTheme.typography.labelSmall);Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){IconButton({movePhoto(index,index-1)},enabled=!photoBusy&&index>0){Icon(Icons.Default.ChevronLeft,"Move left")};IconButton({movePhoto(index,index+1)},enabled=!photoBusy&&index<photos.lastIndex){Icon(Icons.Default.ChevronRight,"Move right")}};OutlinedButton({makePrimary(photo)},Modifier.fillMaxWidth(),enabled=!photoBusy&&approved&&!primary,contentPadding=PaddingValues(horizontal=5.dp,vertical=2.dp)){Icon(Icons.Default.Star,null,Modifier.size(16.dp));Text(if(primary)" Primary"else" Make primary",style=MaterialTheme.typography.labelSmall)}}}};Text("Use the arrows to arrange your photos. Your primary approved photo appears first on your profile.",color=Muted,style=MaterialTheme.typography.bodySmall);OutlinedButton({picker.launch("image/*")},Modifier.fillMaxWidth(),enabled=!photoBusy){Icon(Icons.Default.AddPhotoAlternate,null);Text(" Add profile photo")};OutlinedButton({showAvatarPicker=true},Modifier.fillMaxWidth(),enabled=!photoBusy){Icon(Icons.Default.AccountCircle,null);Text(" Choose an AFTRHRS avatar")}}
         if(showAvatarPicker) AlertDialog(
             onDismissRequest={if(!photoBusy)showAvatarPicker=false},
             title={Text("Choose an AFTRHRS avatar")},
@@ -1963,7 +1970,7 @@ private val defaultProfileAvatars = listOf(
                 Text("Illustrated avatars are approved immediately. Your existing photos stay in place.",color=Muted)
                 defaultProfileAvatars.chunked(2).forEach{pair->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     pair.forEach{(id,label)->Column(Modifier.weight(1f).clickable(enabled=!photoBusy){chooseAvatar(id)},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
-                        AsyncImage(authenticatedImageModel("/default-avatars/$id.webp"),label,Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Crop)
+                        ProtectedMediaImage(authenticatedImageModel("/default-avatars/$id.webp"),label,Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Crop)
                         Text(label,color=Color.White,style=MaterialTheme.typography.labelSmall)
                     }}
                     if(pair.size==1)Spacer(Modifier.weight(1f))
@@ -2050,7 +2057,7 @@ private val defaultProfileAvatars = listOf(
                     items(photos.size){index->
                         val photo=photos[index].jsonObject
                         Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
-                            AsyncImage(authenticatedImageModel(photo.str("url")),null,Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)),contentScale=ContentScale.Crop)
+                            ProtectedMediaImage(authenticatedImageModel(photo.str("url")),null,Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)),contentScale=ContentScale.Crop)
                             Spacer(Modifier.weight(1f))
                             IconButton({vm.runTask{busy=true;try{
                                 val ids=photos.map{it.jsonObject.str("id")}.toMutableList()
