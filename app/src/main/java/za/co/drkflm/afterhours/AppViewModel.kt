@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import io.socket.client.IO
 import io.socket.client.Socket
 import kotlinx.serialization.json.*
@@ -86,7 +87,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 
-    init { restore() }
+    init {
+        ApiClient.onAuthenticationExpired = {
+            viewModelScope.launch(Dispatchers.Main.immediate) { invalidateSession() }
+        }
+        restore()
+    }
+
+    private fun invalidateSession() {
+        if (phase.value != SessionPhase.SignedIn && user.value == null) return
+        sessionGeneration++
+        stopEntitlementMonitoring()
+        Presence.disconnect()
+        Network.clearSessionCookie()
+        user.value = null
+        entitlements.value = null
+        unread.intValue = 0
+        phase.value = SessionPhase.SignedOut
+        error.value = "Your session is no longer active. Please sign in again. If you cannot access your account, contact AFTRHRS Support."
+    }
     fun restore() = viewModelScope.launch {
         runCatching { refresh() }.onSuccess { phase.value = SessionPhase.SignedIn; reportPlatformVisit(); refreshUnread(); runCatching { PushNotifications.register() } }
             .onFailure { phase.value = SessionPhase.SignedOut }
@@ -103,13 +122,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: ApiException) {
             // Only an explicit authentication failure invalidates the local session.
             // Network failures and temporary server errors must not sign members out.
-            if (generation == sessionGeneration && e.message?.contains("Unauthenticated", ignoreCase = true) == true) {
-                sessionGeneration++
-                user.value = null
-                entitlements.value = null
-                unread.intValue = 0
-                phase.value = SessionPhase.SignedOut
-            }
+            if (generation == sessionGeneration && e.statusCode?.let(ApiErrorPolicy::revokesSession) == true) invalidateSession()
             throw e
         }
     }
@@ -122,7 +135,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun register(email: String, password: String, name: String, birthDate: String, consent: Boolean) = runTask {
         ApiClient.request("auth/register", HttpMethod.Post, obj("email" to email, "password" to password, "displayName" to name, "dateOfBirth" to birthDate, "consent" to consent)); refresh(); phase.value = SessionPhase.SignedIn; reportPlatformVisit(); runCatching { PushNotifications.register() }
     }
-    fun logout() = runTask { stopEntitlementMonitoring(); sessionGeneration++; runCatching { PushNotifications.unregister() }; runCatching { ApiClient.request("auth/logout", HttpMethod.Post) }; user.value = null; entitlements.value = null; unread.intValue = 0; phase.value = SessionPhase.SignedOut }
+    fun logout() = viewModelScope.launch {
+        stopEntitlementMonitoring()
+        Presence.disconnect()
+        sessionGeneration++
+        user.value = null
+        entitlements.value = null
+        unread.intValue = 0
+        phase.value = SessionPhase.SignedOut
+        runCatching { PushNotifications.unregister() }
+        runCatching { ApiClient.request("auth/logout", HttpMethod.Post) }
+        Network.clearSessionCookie()
+    }
     fun routePush(conversationId:String?,groupId:String?){
         when { !conversationId.isNullOrBlank() -> pendingConversation.value=conversationId; !groupId.isNullOrBlank() -> pendingGroup.value=groupId }
     }

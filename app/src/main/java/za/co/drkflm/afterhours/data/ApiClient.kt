@@ -19,7 +19,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import coil3.network.NetworkHeaders
 
-class ApiException(message: String) : Exception(message)
+class ApiException(message: String, val statusCode: Int? = null) : Exception(message)
 
 object ApiClient {
     const val ORIGIN = "https://app.aftrhrs.co.za"
@@ -35,6 +35,7 @@ object ApiClient {
             header("X-AFTRHRS-Client", "AFTRHRS-Native-Android/1.0")
         }
     }
+    @Volatile var onAuthenticationExpired: (() -> Unit)? = null
 
     suspend fun request(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement {
         val response = client.request(BASE + path) {
@@ -111,7 +112,7 @@ object ApiClient {
         val ok = envelope["ok"]?.jsonPrimitive?.booleanOrNull == true
         if (status !in 200..299 || !ok) {
             val message = envelope["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull ?: "Request failed"
-            throw ApiException(message)
+            throw ApiException(message, status)
         }
         return envelope["data"] ?: JsonNull
     }

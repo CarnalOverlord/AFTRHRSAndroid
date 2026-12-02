@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import za.co.aftrhrs.data.Presence
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -156,6 +157,11 @@ import kotlin.coroutines.resume
     var recoverySent by remember { mutableStateOf(false) }
     var recoveryError by remember { mutableStateOf<String?>(null) }
     val recoveryScope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val validAdultBirthDate = remember(birth) { za.co.aftrhrs.data.RegistrationPolicy.isAdultBirthDate(birth) }
+    fun openPublicPage(url: String) {
+        PublicLinks.open(context, url) { vm.error.value = "Unable to open this page. Check your connection and try again." }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment=Alignment.CenterHorizontally) {
         Spacer(Modifier.height(32.dp)); Image(painterResource(R.drawable.wordmark), "AFTRHRS", Modifier.fillMaxWidth().height(120.dp), contentScale=ContentScale.Fit); Text("The night starts here.", color=Lavender, style=MaterialTheme.typography.titleLarge); Spacer(Modifier.height(24.dp))
         if (recovering) {
@@ -186,10 +192,28 @@ import kotlin.coroutines.resume
         Spacer(Modifier.height(18.dp)); Column(Modifier.fillMaxWidth().glassCard(), verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if(join){ OutlinedTextField(name,{name=it},label={Text("Display name")},modifier=Modifier.fillMaxWidth()); OutlinedTextField(birth,{birth=it},label={Text("Date of birth (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth()) }
             OutlinedTextField(email,{email=it},label={Text("Email")},singleLine=true,modifier=Modifier.fillMaxWidth()); OutlinedTextField(password,{password=it},label={Text("Password")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
-            if(join) Row(verticalAlignment=Alignment.Top) { Checkbox(consent,{consent=it}); Text("I confirm that I am at least 18 and accept the AFTRHRS End User Licence Agreement.", color=Muted, style=MaterialTheme.typography.bodySmall, modifier=Modifier.padding(top=12.dp)) }
+            if(join) {
+                Text("AFTRHRS is strictly for individuals aged 18 and older. Child sexual abuse and exploitation are prohibited without exception.", color=Color.White, style=MaterialTheme.typography.bodyMedium)
+                Row(verticalAlignment=Alignment.Top) {
+                    Checkbox(consent,{consent=it})
+                    Text("I confirm that I am 18 years of age or older. I agree to the Terms of Use, Community Guidelines and Child Safety Standards, and acknowledge the Privacy Policy.", color=Muted, style=MaterialTheme.typography.bodySmall, modifier=Modifier.padding(top=12.dp))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center) {
+                    TextButton(onClick={openPublicPage(PublicLinks.TERMS)}) { Text("Terms") }
+                    TextButton(onClick={openPublicPage(PublicLinks.PRIVACY)}) { Text("Privacy") }
+                    TextButton(onClick={openPublicPage(PublicLinks.COMMUNITY_GUIDELINES)}) { Text("Guidelines") }
+                    TextButton(onClick={openPublicPage(PublicLinks.CHILD_SAFETY_STANDARDS)}) { Text("Child safety") }
+                }
+                if (!validAdultBirthDate) Text("Enter a valid date of birth showing you are at least 18.", color=MaterialTheme.colorScheme.error, style=MaterialTheme.typography.bodySmall)
+            }
         }
         if (!join) TextButton(onClick={ recoveryEmail=email; recovering=true; recoverySent=false; recoveryError=null }) { Text("Forgot password?") }
-        Spacer(Modifier.height(20.dp)); NeonButton(if(join) "Create account" else "Enter AFTRHRS", email.isNotBlank() && password.length>=8 && (!join || (name.length>=2 && consent))) { if(join) vm.register(email,password,name,"${birth}T00:00:00Z",consent) else vm.login(email,password) }; Spacer(Modifier.height(18.dp)); Text("Adults only · Be real · Be respectful", color=Muted, style=MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(20.dp)); NeonButton(if(join) "Create account" else "Enter AFTRHRS", email.isNotBlank() && password.length>=8 && (!join || (name.length>=2 && consent && validAdultBirthDate))) { if(join) vm.register(email,password,name,"${birth}T00:00:00Z",consent) else vm.login(email,password) }; Spacer(Modifier.height(18.dp)); Text("Adults only · Be real · Be respectful", color=Muted, style=MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center) {
+            TextButton(onClick={openPublicPage(PublicLinks.CHILD_SAFETY_STANDARDS)}) { Text("Child Safety Standards") }
+            TextButton(onClick={openPublicPage(PublicLinks.CHILD_SAFETY_REPORT)}) { Text("Report a concern") }
+        }
+        TextButton(onClick={openPublicPage(PublicLinks.SUPPORT)}) { Text("Contact Support") }
     }
 }
 
