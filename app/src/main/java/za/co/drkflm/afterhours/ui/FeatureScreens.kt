@@ -55,6 +55,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.network.httpHeaders
 import com.google.android.gms.location.LocationServices
@@ -89,8 +90,15 @@ private fun chatLink(body:String):String?=chatUrlPattern.find(body)?.value?.trim
 }
 
 @Composable private fun Header(title:String,subtitle:String?=null,action:(@Composable () -> Unit)?=null){Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=Color.White);subtitle?.let{Text(it,color=Muted)}};action?.invoke()}}
-@Composable private fun authenticatedImageModel(url:String?):ImageRequest { val context=LocalContext.current; return ImageRequest.Builder(context).data(ApiClient.mediaUrl(url)).httpHeaders(ApiClient.imageHeaders()).build() }
-@Composable private fun Avatar(url:String?,modifier:Modifier=Modifier.size(62.dp)){AsyncImage(authenticatedImageModel(url),null,modifier.clip(CircleShape).background(Raised),contentScale=ContentScale.Crop)}
+@Composable private fun authenticatedImageModel(url:String?):ImageRequest { val context=LocalContext.current; return ImageRequest.Builder(context).data(ApiClient.mediaUrl(url)).httpHeaders(ApiClient.imageHeaders()).memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).build() }
+@Composable private fun ProtectedMediaImage(model:ImageRequest,contentDescription:String?,modifier:Modifier,contentScale:ContentScale){
+    var unavailable by remember(model.hashCode()){mutableStateOf(false)}
+    Box(modifier.background(Raised),contentAlignment=Alignment.Center){
+        AsyncImage(model,contentDescription,Modifier.matchParentSize(),contentScale=contentScale,onError={unavailable=true})
+        if(unavailable)Text("Media unavailable",Modifier.padding(8.dp),color=Muted,style=MaterialTheme.typography.bodySmall)
+    }
+}
+@Composable private fun Avatar(url:String?,modifier:Modifier=Modifier.size(62.dp)){ProtectedMediaImage(authenticatedImageModel(url),null,modifier.clip(CircleShape),contentScale=ContentScale.Crop)}
 
 private data class DiscoveryFilters(val online:Boolean=false,val minAge:String="18",val maxAge:String="99",val bodyType:String="",val minHeight:String="",val maxHeight:String="",val minWeight:String="",val maxWeight:String="",val relationshipStatus:String="",val race:String="",val bodyHair:String="",val religion:String="",val tribes:Set<String> = emptySet(),val circumcisionStatus:String="",val position:String="",val kinks:Set<String> = emptySet(),val lookingFor:String="",val interests:String="",val photo:String="all")
 private fun canonicalEthnicity(value:String):String=if(value.equals("European",ignoreCase=true))"Caucasian" else value
@@ -232,7 +240,7 @@ private fun discoveryPath(radius:Int,filters:DiscoveryFilters,advanced:Boolean):
         when {
             busy && profile==null -> CircularProgressIndicator(color=Color.White,modifier=Modifier.size(28.dp),strokeWidth=2.dp)
             profile!=null -> {
-                AsyncImage(authenticatedImageModel(profile.strOrNull("photo")),null,Modifier.fillMaxSize().clickable{open(profile)},contentScale=ContentScale.Crop)
+                ProtectedMediaImage(authenticatedImageModel(profile.strOrNull("photo")),null,Modifier.fillMaxSize().clickable{open(profile)},contentScale=ContentScale.Crop)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha=.06f),.25f to Color.Transparent,.55f to Color.Black.copy(alpha=.15f),1f to Color.Black.copy(alpha=.88f))))
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start=16.dp,end=16.dp,bottom=13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -279,7 +287,7 @@ private fun positionGlyph(position:String)=when(position){"Top"->"↑";"Top / Ve
     val position=p.strOrNull("position").visibleProfileValue()?.takeUnless{it=="Prefer not to say"}
     val status=p.strOrNull("circumcisionStatus")?.takeIf{it=="Cut"||it=="Uncut"}
     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(Raised).border(if(p.bool("chatted"))2.5.dp else 1.dp,if(p.bool("chatted"))Electric else Color.White.copy(alpha=.12f),shape).clickable(onClick=open)){
-        AsyncImage(authenticatedImageModel(p.strOrNull("photo")),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+        ProtectedMediaImage(authenticatedImageModel(p.strOrNull("photo")),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent,.46f to Color.Black.copy(alpha=.12f),1f to Color.Black.copy(alpha=.96f))))
         Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(43.dp).clip(CircleShape).background(Color(0xBB333039)).clickable(enabled=!liking){
             liking=true;scope.launch {try {ApiClient.request("likes/${p.str("id")}",if(liked)HttpMethod.Delete else HttpMethod.Post);liked=!liked}catch(_:Exception){}finally{liking=false}}
@@ -416,7 +424,7 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
     }
 }
 
-@Composable fun ProfileScreen(vm:AppViewModel,id:String,back:()->Unit){
+@Composable fun ProfileScreen(vm:AppViewModel,id:String,reportConversationId:String?=null,reportGroupId:String?=null,back:()->Unit){
     var linkedPartnerId by remember(id){mutableStateOf<String?>(null)}
     BackHandler(enabled=linkedPartnerId==null,onBack=back)
     linkedPartnerId?.let { partnerId -> ProfileScreen(vm,partnerId){linkedPartnerId=null};return }
@@ -426,8 +434,6 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
     val isOwnProfile=vm.user.value?.str("id")==id
     var safety by remember{mutableStateOf(false)}
     var reportWithBlock by remember(id){mutableStateOf<Boolean?>(null)}
-    var reportReason by remember(id){mutableStateOf("Fake Profile")}
-    var reportDetails by remember(id){mutableStateOf("")}
     var liked by remember(id){mutableStateOf(false)}
     var liking by remember(id){mutableStateOf(false)}
     var fullScreenPhoto by remember(id){mutableIntStateOf(-1)}
@@ -435,7 +441,7 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
         BackHandler{fullScreenPhoto=-1}
         androidx.compose.ui.window.Dialog(onDismissRequest={fullScreenPhoto=-1},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
             Box(Modifier.fillMaxSize().background(Color.Black).clickable{fullScreenPhoto=-1},contentAlignment=Alignment.Center){
-                AsyncImage(authenticatedImageModel(p?.array("photos")?.getOrNull(fullScreenPhoto)?.jsonObject?.strOrNull("url")),"Profile photo",Modifier.fillMaxSize().padding(12.dp),contentScale=ContentScale.Fit)
+                ProtectedMediaImage(authenticatedImageModel(p?.array("photos")?.getOrNull(fullScreenPhoto)?.jsonObject?.strOrNull("url")),"Profile photo",Modifier.fillMaxSize().padding(12.dp),contentScale=ContentScale.Fit)
                 IconButton({fullScreenPhoto=-1},Modifier.align(Alignment.TopEnd).padding(12.dp).background(Color.Black.copy(alpha=.55f),CircleShape)){Icon(Icons.Default.Close,"Close full screen photo",tint=Color.White)}
             }
         }
@@ -452,7 +458,7 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
                 val pagerState=androidx.compose.foundation.pager.rememberPagerState(pageCount={photos.size})
                 Box(Modifier.fillMaxWidth().height(430.dp)){
                     androidx.compose.foundation.pager.HorizontalPager(state=pagerState,modifier=Modifier.fillMaxSize()) { page ->
-                        AsyncImage(authenticatedImageModel(photos[page].jsonObject.str("url")),"Profile photo",Modifier.fillMaxSize().clickable{fullScreenPhoto=page},contentScale=ContentScale.Crop)
+                        ProtectedMediaImage(authenticatedImageModel(photos[page].jsonObject.str("url")),"Profile photo",Modifier.fillMaxSize().clickable{fullScreenPhoto=page},contentScale=ContentScale.Crop)
                     }
                     if(photos.size>1){
                         Row(Modifier.align(Alignment.BottomCenter).padding(bottom=12.dp).background(Color.Black.copy(alpha=.6f),RoundedCornerShape(20.dp)).padding(horizontal=12.dp,vertical=7.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
@@ -525,31 +531,14 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
         dismissButton={TextButton(onClick={safety=false}){Text("Cancel")}}
     )
     reportWithBlock?.let { blockAfterReport ->
-        val reasons=listOf("Fake Profile","Inappropriate content","Scam or commercial","Identity-based hate","Underage")
-        AlertDialog(
-            onDismissRequest={reportWithBlock=null},
-            title={Text("Report member")},
-            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Text("Select a reason for reporting this member.")
-                reasons.forEach { reason ->
-                    Row(Modifier.fillMaxWidth().clickable{reportReason=reason},verticalAlignment=Alignment.CenterVertically){
-                        RadioButton(selected=reportReason==reason,onClick={reportReason=reason})
-                        Text(reason)
-                    }
-                }
-                OutlinedTextField(value=reportDetails,onValueChange={reportDetails=it.take(1000)},label={Text("Additional details (optional)")},modifier=Modifier.fillMaxWidth(),minLines=2,maxLines=4)
-            }},
-            confirmButton={TextButton(onClick={
-                val reason=reportReason
-                val details=reportDetails.trim()
-                reportWithBlock=null
-                vm.runTask{
-                    ApiClient.request("reports",HttpMethod.Post,obj("userId" to id,"reason" to reason,"details" to details))
-                    if(blockAfterReport)ApiClient.request("blocks",HttpMethod.Post,obj("userId" to id))
-                    vm.error.value=if(blockAfterReport)"Report submitted and member blocked."else"Report submitted."
-                }
-            }){Text(if(blockAfterReport)"Report & block"else"Submit report")}},
-            dismissButton={TextButton(onClick={reportWithBlock=null}){Text("Cancel")}}
+        MemberReportDialog(
+            vm = vm,
+            memberId = id,
+            memberName = p?.objectOrNull("profile")?.strOrNull("displayName") ?: "member",
+            conversationId = reportConversationId,
+            groupId = reportGroupId,
+            blockAfterReport = blockAfterReport,
+            onDismiss = { reportWithBlock = null },
         )
     }
 }
@@ -713,6 +702,7 @@ private fun conversationPreview(c:JsonObject):String { val m=c["lastMessage"]?.j
     DisposableEffect(id){onDispose{Presence.sendTyping(id,false)}}
     var messages by remember{mutableStateOf<JsonArray>(JsonArray(emptyList()))}
     var viewedProfile by remember{mutableStateOf<String?>(null)}
+    var reportOpen by remember(id){mutableStateOf(false)}
     var replyingTo by remember { mutableStateOf<JsonObject?>(null) }
     var attach by remember{mutableStateOf(false)}
     var pendingChatPhotos by remember(id){mutableStateOf<List<Uri>>(emptyList())}
@@ -808,13 +798,14 @@ private fun conversationPreview(c:JsonObject):String { val m=c["lastMessage"]?.j
         }
     }
     LaunchedEffect(messages.size){if(messages.isNotEmpty())listState.scrollToItem(messages.lastIndex)}
-    viewedProfile?.let { profileId -> ProfileScreen(vm,profileId){viewedProfile=null};return }
+    viewedProfile?.let { profileId -> ProfileScreen(vm,profileId,reportConversationId=id){viewedProfile=null};return }
     Column(Modifier.fillMaxSize().imePadding()){
         Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton(back){Icon(Icons.Default.ArrowBack,"Back",tint=Color.White)}
             Avatar(other?.strOrNull("photo"),Modifier.size(46.dp).clickable { viewedProfile=other?.strOrNull("userId")?:other?.strOrNull("id") })
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Text(other?.str("displayName")?:"Chat",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis);if(pulseExpiresAt?.let{pulseRemainingSeconds(it,pulseClock,0L)>0}==true)Icon(Icons.Default.GraphicEq,"Active Pulse",tint=Color(0xFFD95BFF),modifier=Modifier.size(20.dp))};other?.strOrNull("distance").visibleProfileValue()?.let{Text(it,color=Lavender,style=MaterialTheme.typography.bodySmall)};Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Box(Modifier.size(8.dp).background(if(other?.bool("online")==true)Color(0xFF43D17A)else Color.Gray,CircleShape));Text(if(other?.bool("online")==true)"Online"else"Offline",color=Muted,style=MaterialTheme.typography.bodySmall)}}
+            IconButton(onClick={reportOpen=true},enabled=!other?.strOrNull("userId").isNullOrBlank() || !other?.strOrNull("id").isNullOrBlank()){Icon(Icons.Default.Flag,"Report member",tint=Color(0xFFFFB4AB))}
         }
         val streakStatus=chatStreak?.strOrNull("status")
         if(requestStatus!="REQUESTED"&&(streakStatus=="active"||streakStatus=="approaching")){
@@ -947,6 +938,10 @@ private fun conversationPreview(c:JsonObject):String { val m=c["lastMessage"]?.j
     )
     if(attach)AttachmentSheet(dismiss={attach=false},vm=vm,send={body->vm.runTask{ApiClient.request("conversations/$id/messages",HttpMethod.Post,obj("body" to body,"kind" to "TEXT"));load()}},camera={attach=false;cameraChoice=true},photo={attach=false;mediaChoice=true},myMedia={attach=false;myMediaQuickie=false;myMediaOpen=true},privateGallery={attach=false;chooseGallery=true},quickie={attach=false;quickiePicker=true},voiceNote={attach=false;voiceNoteComposer=true})
     if(voiceNoteComposer)VoiceNoteComposerDialog(dismiss={voiceNoteComposer=false},send={file->ApiClient.upload("conversations/$id/voice-notes",file,"audio");runCatching{load()}})
+    if(reportOpen){
+        val subjectId=other?.strOrNull("userId")?:other?.strOrNull("id").orEmpty()
+        MemberReportDialog(vm,subjectId,other?.strOrNull("displayName")?:"member",conversationId=id,onDismiss={reportOpen=false})
+    }
     if(cameraChoice)AlertDialog(onDismissRequest={cameraChoice=false},title={Text("Camera Photo or Video")},text={Column{TextButton(onClick={startCamera(false)}){Text("Take photo")};TextButton(onClick={startCamera(true)}){Text("Record video")}}},confirmButton={TextButton(onClick={cameraChoice=false}){Text("Cancel")}})
     if(mediaChoice)AlertDialog(onDismissRequest={mediaChoice=false},title={Text("Photo or Video")},text={Column{TextButton(onClick={mediaChoice=false;photoPicker.launch("image/*")}){Text("Choose photos")};TextButton(onClick={mediaChoice=false;videoPicker.launch("video/*")}){Text("Choose video")}}},confirmButton={TextButton(onClick={mediaChoice=false}){Text("Cancel")}})
     if(myMediaOpen)ChatLibraryPicker(vm=vm,dismiss={myMediaOpen=false},quickie=myMediaQuickie,select={photoId->myMediaOpen=false;vm.runTask{ApiClient.request("conversations/$id/${if(myMediaQuickie)"library-quickie" else "library-images"}",HttpMethod.Post,obj("photoId" to photoId));load()}})
@@ -1003,16 +998,17 @@ private fun replySnippet(m:JsonObject):String = when {
                 }
                 kind=="IMAGE"||kind=="GIF" -> {
                     var fullScreen by remember(body){mutableStateOf(false)}
-                    AsyncImage(authenticatedImageModel(body),"Chat image",Modifier.fillMaxWidth().heightIn(min=120.dp,max=320.dp).clip(RoundedCornerShape(12.dp)).clickable{fullScreen=true},contentScale=ContentScale.Fit)
+                    ProtectedMediaImage(authenticatedImageModel(body),"Chat image",Modifier.fillMaxWidth().heightIn(min=120.dp,max=320.dp).clip(RoundedCornerShape(12.dp)).clickable{fullScreen=true},contentScale=ContentScale.Fit)
                     if(fullScreen) androidx.compose.ui.window.Dialog(onDismissRequest={fullScreen=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
                         Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center){
-                            AsyncImage(authenticatedImageModel(body),"Full size chat image",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+                            ProtectedMediaImage(authenticatedImageModel(body),"Full size chat image",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
                             IconButton({fullScreen=false},Modifier.align(Alignment.TopEnd).padding(16.dp)){Icon(Icons.Default.Close,"Close image",tint=Color.White)}
                         }
                     }
                 }
                 kind=="VIDEO" -> {
                     var fullScreen by remember(body){mutableStateOf(false)}
+                    var videoUnavailable by remember(body){mutableStateOf(false)}
                     Row(Modifier.clickable{fullScreen=true},verticalAlignment=Alignment.CenterVertically){
                         Icon(Icons.Default.PlayCircle,null,tint=Lavender)
                         Spacer(Modifier.width(8.dp))
@@ -1020,14 +1016,17 @@ private fun replySnippet(m:JsonObject):String = when {
                     }
                     if(fullScreen) androidx.compose.ui.window.Dialog(onDismissRequest={fullScreen=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
                         Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center){
-                            AndroidView(factory={ctx->VideoView(ctx).apply{
-                                val headers=mutableMapOf("X-AFTRHRS-Client" to "AFTRHRS-Native-Android/1.0")
-                                Network.cookieHeader().takeIf{it.isNotBlank()}?.let{headers["Cookie"]=it}
-                                setVideoURI(Uri.parse(ApiClient.mediaUrl(body)),headers)
-                                setOnPreparedListener{start()}
-                                val player=this
-                                setMediaController(android.widget.MediaController(ctx).apply{setAnchorView(player)})
-                            }},modifier=Modifier.fillMaxWidth().height(420.dp))
+                            if(videoUnavailable) Text("Media unavailable",color=Color.White)
+                            else AndroidView(factory={ctx->VideoView(ctx).apply{
+                                    val headers=mutableMapOf("X-AFTRHRS-Client" to "AFTRHRS-Native-Android/1.0","Cache-Control" to "no-store")
+                                    Network.cookieHeader().takeIf{it.isNotBlank()}?.let{headers["Cookie"]=it}
+                                    setVideoURI(Uri.parse(ApiClient.mediaUrl(body)),headers)
+                                    setOnPreparedListener{start()}
+                                    val videoView=this
+                                    setOnErrorListener{_,_,_->videoView.stopPlayback();videoUnavailable=true;true}
+                                    val player=this
+                                    setMediaController(android.widget.MediaController(ctx).apply{setAnchorView(player)})
+                                }},modifier=Modifier.fillMaxWidth().height(420.dp))
                             IconButton({fullScreen=false},Modifier.align(Alignment.TopEnd).padding(16.dp)){Icon(Icons.Default.Close,"Close video",tint=Color.White)}
                         }
                     }
@@ -1187,7 +1186,7 @@ private fun replySnippet(m:JsonObject):String = when {
         if(photos.isEmpty())Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("This Vault has no photos.",color=Muted)}
         else LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
             items(photos.size,key={index->photos[index].jsonObject.str("id")}){index->
-                AsyncImage(authenticatedImageModel(photos[index].jsonObject.strOrNull("url")),"Vault photo ${index+1}",Modifier.fillMaxWidth().heightIn(min=220.dp,max=520.dp).clip(RoundedCornerShape(16.dp)).background(Raised).clickable{fullScreenPhoto=index},contentScale=ContentScale.Fit)
+                ProtectedMediaImage(authenticatedImageModel(photos[index].jsonObject.strOrNull("url")),"Vault photo ${index+1}",Modifier.fillMaxWidth().heightIn(min=220.dp,max=520.dp).clip(RoundedCornerShape(16.dp)).background(Raised).clickable{fullScreenPhoto=index},contentScale=ContentScale.Fit)
             }
         }
     }
@@ -1195,7 +1194,7 @@ private fun replySnippet(m:JsonObject):String = when {
         val index=fullScreenPhoto
         androidx.compose.ui.window.Dialog(onDismissRequest={fullScreenPhoto=-1},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
             Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center){
-                AsyncImage(authenticatedImageModel(photosImageUrl(gallery,index)),"Full-screen Vault photo",Modifier.fillMaxSize().padding(12.dp),contentScale=ContentScale.Fit)
+                ProtectedMediaImage(authenticatedImageModel(photosImageUrl(gallery,index)),"Full-screen Vault photo",Modifier.fillMaxSize().padding(12.dp),contentScale=ContentScale.Fit)
                 IconButton({fullScreenPhoto=-1},Modifier.align(Alignment.TopEnd).padding(12.dp).background(Color.Black.copy(alpha=.62f),CircleShape)){Icon(Icons.Default.Close,"Close full-screen photo",tint=Color.White)}
                 if(gallery.array("photos").size>1){
                     IconButton({fullScreenPhoto=(index-1+gallery.array("photos").size)%gallery.array("photos").size},Modifier.align(Alignment.CenterStart).padding(8.dp).background(Color.Black.copy(alpha=.55f),CircleShape)){Icon(Icons.Default.ChevronLeft,"Previous photo",tint=Color.White)}
@@ -1412,7 +1411,7 @@ private suspend fun saveAndSendUri(context:Context,uri:Uri,conversationId:String
                     val photo=items[index].jsonObject
                     val photoId=photo.str("id")
                     Row(Modifier.fillMaxWidth().clickable(enabled=!busy&&photoId.isNotBlank()){busy=true;select(photoId)}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
-                        if(photo.str("url").endsWith(".mp4")) Box(Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).background(Raised),contentAlignment=Alignment.Center){Icon(Icons.Default.PlayCircle,"Video",tint=Lavender)} else AsyncImage(authenticatedImageModel(photo.strOrNull("url")),null,Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Crop)
+                        if(photo.str("url").endsWith(".mp4")) Box(Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).background(Raised),contentAlignment=Alignment.Center){Icon(Icons.Default.PlayCircle,"Video",tint=Lavender)} else ProtectedMediaImage(authenticatedImageModel(photo.strOrNull("url")),null,Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Crop)
                         Spacer(Modifier.width(12.dp))
                         Text(if(quickie)"Send as Quickie 😈" else if(photo.str("url").endsWith(".mp4"))"Send saved video" else "Send saved photo",color=Color.White)
                     }
@@ -1443,6 +1442,8 @@ private val groupBubblePalette = listOf(
     var text by remember(id){mutableStateOf("")}
     var replyingTo by remember(id){mutableStateOf<JsonObject?>(null)}
     var groupMenuOpen by remember(id){mutableStateOf<String?>(null)}
+    var showGroupReportPicker by remember(id){mutableStateOf(false)}
+    var reportTargetId by remember(id){mutableStateOf<String?>(null)}
     var openedGallery by remember{mutableStateOf<JsonObject?>(null)}
     var openedGroupMedia by remember{mutableStateOf<Pair<ByteArray,String>?>(null)}
     var openedGroupQuickie by remember{mutableStateOf(false)}
@@ -1524,6 +1525,7 @@ private val groupBubblePalette = listOf(
                 IconButton({showGroupMenu=true}){Icon(Icons.Default.Groups,"Group options",tint=Lavender)}
                 DropdownMenu(expanded=showGroupMenu,onDismissRequest={showGroupMenu=false}){
                     if(g.str("status")=="ACCEPTED")DropdownMenuItem(text={Text("Edit group name and photo")},onClick={showGroupMenu=false;proposedTitle=groupTitle;editingGroup=true})
+                    if(g.str("status")=="ACCEPTED")DropdownMenuItem(text={Text("Report a group member")},onClick={showGroupMenu=false;showGroupReportPicker=true})
                     DropdownMenuItem(text={Text(if(deleteGroupInstead)"Delete group" else "Leave group",color=Color(0xFFFF777E))},onClick={showGroupMenu=false;confirmLeave=true})
                 }
             }
@@ -1661,9 +1663,26 @@ private val groupBubblePalette = listOf(
             properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)
         ){
             Surface(Modifier.fillMaxSize(),color=Color(0xFF090A10)){
-                ProfileScreen(vm,profileId){viewedMemberProfile=null}
+                ProfileScreen(vm,profileId,reportGroupId=id){viewedMemberProfile=null}
             }
         }
+    }
+    if(showGroupReportPicker) AlertDialog(
+        onDismissRequest={showGroupReportPicker=false},
+        title={Text("Report a group member")},
+        text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
+            Text("Choose the member you want to report. The report will include this group as context.",color=Muted)
+            groupMembers.map { it.jsonObject }.filter { it.str("id") != me }.forEach { member ->
+                TextButton(onClick={reportTargetId=member.str("id");showGroupReportPicker=false},modifier=Modifier.fillMaxWidth()) {
+                    Text(member.str("name"),modifier=Modifier.fillMaxWidth())
+                }
+            }
+        }},
+        confirmButton={TextButton(onClick={showGroupReportPicker=false}){Text("Cancel")}},
+    )
+    reportTargetId?.let { subjectId ->
+        val subjectName=groupMembers.map{it.jsonObject}.firstOrNull{it.str("id")==subjectId}?.str("name")?:"member"
+        MemberReportDialog(vm,subjectId,subjectName,groupId=id,onDismiss={reportTargetId=null})
     }
     if(confirmLeave)AlertDialog(
         onDismissRequest={if(!leaving)confirmLeave=false},
@@ -1864,7 +1883,9 @@ private val groupBubblePalette = listOf(
 }
 
 
-@Composable fun MeScreen(vm:AppViewModel,lockEnabled:Boolean,setLock:(Boolean)->Unit,openPremium:()->Unit){val context=LocalContext.current;fun openLegal(url:String){runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }.onFailure{vm.error.value="Unable to open this page."}};val u=vm.user.value;val profile=u?.objectOrNull("profile");fun contactSupport(){val username=profile?.str("displayName")?.takeIf{it.isNotBlank()}?:"Not available";val packageInfo=context.packageManager.getPackageInfo(context.packageName,0);val appVersion=packageInfo.versionName?:"Unknown";val appBuild=packageInfo.longVersionCode.toString();val body="Hi AFTRHRS Support,\n\nComments:\n\n\n--- Device information ---\nUsername: $username\nDevice type: ${Build.MANUFACTURER} ${Build.MODEL}\nApp version: $appVersion ($appBuild)";val intent=Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:support@aftrhrs.co.za")).putExtra(Intent.EXTRA_SUBJECT,"AFTRHRS app support").putExtra(Intent.EXTRA_TEXT,body);runCatching{context.startActivity(intent)}.onFailure{vm.error.value="No email app is available to contact support."}};val isAdmin=u?.str("role") in setOf("ADMIN","SUPER_ADMIN");val canCustomizeIcon=vm.entitlements.value?.bool("customAppIcons") == true;val identityVerified=u?.str("verification")?.equals("APPROVED",ignoreCase=true)==true;val locationSharing=u?.objectOrNull("preference")?.bool("locationSharing")==true;var locationBusy by remember{mutableStateOf(false)};val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){grants->if(grants.values.any{it})vm.runTask{publishCurrentLocation(context);vm.refresh()}else vm.error.value="Location access is required to share your current area."};var ageAssurance by remember{mutableStateOf<JsonObject?>(null)};var ageAssuranceScreen by remember{mutableStateOf(false)};var ageCameraScreen by remember{mutableStateOf(false)};LaunchedEffect(Unit){runCatching{ApiClient.request("liveness/status").jsonObject["ageAssurance"]?.jsonObject}.onSuccess{ageAssurance=it}};var editor by remember{mutableStateOf(false)};var galleries by remember{mutableStateOf(false)};var partners by remember{mutableStateOf(false)};var appIcons by remember{mutableStateOf(false)};var privacy by remember{mutableStateOf(false)};var profileViews by remember{mutableStateOf(false)};var adminPanel by remember{mutableStateOf(false)};var identityBadge by remember{mutableStateOf(false)};var deletePrompt by remember{mutableStateOf(false)};var deletingAccount by remember{mutableStateOf(false)};var deleteConfirmation by remember{mutableStateOf("")};var selectedProfile by remember{mutableStateOf<String?>(null)};selectedProfile?.let{ProfileScreen(vm,it){selectedProfile=null};return};if(editor){ProfileEditor(vm,{ editor=false; openPremium() }){editor=false};return};if(identityBadge){OptionalIdentityVerificationScreen(vm){identityBadge=false};return};if(profileViews){ProfileViewsScreen(vm,{profileViews=false}){id->profileViews=false;selectedProfile=id};return};if(adminPanel&&isAdmin){AdminReviewScreen(vm){adminPanel=false};return};if(ageAssuranceScreen){AgeAssuranceScreen(vm,ageAssurance,{ageAssuranceScreen=false},{ageAssuranceScreen=false;ageCameraScreen=true}){ageAssuranceScreen=false;identityBadge=true};return};if(ageCameraScreen){LivenessGateScreen(vm,ageAssuranceOnly=true){ageCameraScreen=false;ageAssuranceScreen=true};return};if(galleries){SharedGalleries(vm){galleries=false};return};if(partners){LinkedPartners(vm,{partners=false}){id->partners=false;selectedProfile=id};return};if(appIcons){AppIconPicker(canCustomizeIcon){appIcons=false};return};if(privacy){PrivacySettings(vm){privacy=false};return};Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){Header("Me","Your profile and privacy");Column(Modifier.padding(horizontal=18.dp).glassCard()){Row(verticalAlignment=Alignment.CenterVertically){Avatar(u?.array("photos")?.firstOrNull()?.let{it as? JsonObject}?.strOrNull("url"),Modifier.size(82.dp));Spacer(Modifier.width(14.dp));Column{Text(profile?.str("displayName")?.takeIf{it.isNotBlank()}?:"AFTRHRS member",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=Color.White);Text(u?.str("email").orEmpty(),color=Muted);Text(u?.str("verification").orEmpty(),color=Lavender)}}};SettingsItem(Icons.Default.Edit,"Edit profile","Photos, bio, identity and interests"){editor=true};if(isAdmin)SettingsItem(Icons.Default.VerifiedUser,"Admin reviews","Approve or reject photos and identity submissions"){adminPanel=true};SettingsItem(if(locationSharing)Icons.Default.LocationOn else Icons.Default.LocationOff,if(locationSharing)"Location sharing is on" else "Share current area",if(locationSharing)"Live while AFTRHRS is open · tap to stop" else "Off · tap to enable"){if(!locationBusy){locationBusy=true;vm.runTask{try{if(locationSharing){ApiClient.request("location/disable",HttpMethod.Post);vm.refresh()}else if(ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED||ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED){publishCurrentLocation(context);vm.refresh()}else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION))}finally{locationBusy=false}}}};SettingsItem(Icons.Default.Security,"Privacy & safety","Visibility, requests, receipts and discovery"){privacy=true};if(!identityVerified)SettingsItem(Icons.Default.VerifiedUser,"Optional ID verification","Submit ID photos to request the verified badge"){identityBadge=true};SettingsItem(Icons.Default.Visibility,"Profile views",if(u?.str("subscription")=="PREMIUM")"See visitors from the last 7 days"else"See your 4 most recent visitors"){profileViews=true};SettingsItem(Icons.Default.Face,"App Lock",if(lockEnabled)"On" else"Off"){setLock(!lockEnabled)};SettingsItem(Icons.Default.Apps,"Discreet app icon",if(canCustomizeIcon)"Choose your home-screen icon"else"Premium feature"){appIcons=true};SettingsItem(Icons.Default.Link,"Linked partners","Invite, confirm and manage partners"){partners=true};SettingsItem(Icons.Default.Collections,"My Vaults","Manage your photo vaults and shared access"){galleries=true};if(ageAssurance!=null&&ageAssurance?.strOrNull("status")!="PASSED"&&(ageAssurance?.bool("enabled")==true||ageAssurance?.strOrNull("status")!="NOT_STARTED"))SettingsItem(Icons.Default.Badge,"Age assurance",when(ageAssurance?.strOrNull("status")){"PENDING"->"Your age check is processing";else->"Review age check status and next steps"}){ageAssuranceScreen=true};SettingsItem(Icons.Default.Email,"Contact support","Email the AFTRHRS support team"){contactSupport()};SettingsItem(Icons.Default.PanTool,"Privacy Policy","aftrhrs.co.za/privacy"){openLegal("https://aftrhrs.co.za/privacy")};SettingsItem(Icons.Default.Description,"End User Licence Agreement","aftrhrs.co.za/eula"){openLegal("https://aftrhrs.co.za/eula")};SettingsItem(Icons.Default.PersonOff,"Delete account","Permanently close your AFTRHRS account"){deletePrompt=true};SettingsItem(Icons.Default.Logout,"Sign out",null){vm.logout()};Spacer(Modifier.height(24.dp))};if(deletePrompt)AlertDialog(
+
+@Composable fun MeScreen(vm:AppViewModel,lockEnabled:Boolean,setLock:(Boolean)->Unit,openPremium:()->Unit){val context=LocalContext.current;fun openLegal(url:String){PublicLinks.open(context,url){vm.error.value="Unable to open this page."}};val u=vm.user.value;val profile=u?.objectOrNull("profile");fun contactSupport(){val username=profile?.str("displayName")?.takeIf{it.isNotBlank()}?:"Not available";val packageInfo=context.packageManager.getPackageInfo(context.packageName,0);val appVersion=packageInfo.versionName?:"Unknown";val appBuild=androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageInfo).toString();val body="Hi AFTRHRS Support,\n\nComments:\n\n\n--- Device information ---\nUsername: $username\nDevice type: ${Build.MANUFACTURER} ${Build.MODEL}\nApp version: $appVersion ($appBuild)";val intent=Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:support@aftrhrs.co.za")).putExtra(Intent.EXTRA_SUBJECT,"AFTRHRS app support").putExtra(Intent.EXTRA_TEXT,body);runCatching{context.startActivity(intent)}.onFailure{vm.error.value="No email app is available to contact support."}};val isAdmin=u?.str("role") in setOf("ADMIN","SUPER_ADMIN");val canCustomizeIcon=vm.entitlements.value?.bool("customAppIcons") == true;val identityVerified=u?.str("verification")?.equals("APPROVED",ignoreCase=true)==true;val locationSharing=u?.objectOrNull("preference")?.bool("locationSharing")==true;var locationBusy by remember{mutableStateOf(false)};val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){grants->if(grants.values.any{it})vm.runTask{publishCurrentLocation(context);vm.refresh()}else vm.error.value="Location access is required to share your current area."};var ageAssurance by remember{mutableStateOf<JsonObject?>(null)};var ageAssuranceScreen by remember{mutableStateOf(false)};var ageCameraScreen by remember{mutableStateOf(false)};LaunchedEffect(Unit){runCatching{ApiClient.request("liveness/status").jsonObject["ageAssurance"]?.jsonObject}.onSuccess{ageAssurance=it}};var editor by remember{mutableStateOf(false)};var galleries by remember{mutableStateOf(false)};var partners by remember{mutableStateOf(false)};var appIcons by remember{mutableStateOf(false)};var privacy by remember{mutableStateOf(false)};var openBlockedMembers by remember{mutableStateOf(false)};var about by remember{mutableStateOf(false)};var profileViews by remember{mutableStateOf(false)};var adminPanel by remember{mutableStateOf(false)};var identityBadge by remember{mutableStateOf(false)};var deletePrompt by remember{mutableStateOf(false)};var deletingAccount by remember{mutableStateOf(false)};var deleteConfirmation by remember{mutableStateOf("")};var selectedProfile by remember{mutableStateOf<String?>(null)};selectedProfile?.let{ProfileScreen(vm,it){selectedProfile=null};return};if(editor){ProfileEditor(vm,{ editor=false; openPremium() }){editor=false};return};if(identityBadge){OptionalIdentityVerificationScreen(vm){identityBadge=false};return};if(profileViews){ProfileViewsScreen(vm,{profileViews=false}){id->profileViews=false;selectedProfile=id};return};if(adminPanel&&isAdmin){AdminReviewScreen(vm){adminPanel=false};return};if(ageAssuranceScreen){AgeAssuranceScreen(vm,ageAssurance,{ageAssuranceScreen=false},{ageAssuranceScreen=false;ageCameraScreen=true}){ageAssuranceScreen=false;identityBadge=true};return};if(ageCameraScreen){LivenessGateScreen(vm,ageAssuranceOnly=true){ageCameraScreen=false;ageAssuranceScreen=true};return};if(galleries){SharedGalleries(vm){galleries=false};return};if(partners){LinkedPartners(vm,{partners=false}){id->partners=false;selectedProfile=id};return};if(appIcons){AppIconPicker(canCustomizeIcon){appIcons=false};return};if(privacy){PrivacySettings(vm,initiallyExpandBlocked=openBlockedMembers){privacy=false;openBlockedMembers=false};return};if(about){AboutAftrhrsSheet{about=false};return};Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){Header("Me","Your profile and privacy");Column(Modifier.padding(horizontal=18.dp).glassCard()){Row(verticalAlignment=Alignment.CenterVertically){Avatar(u?.array("photos")?.firstOrNull()?.let{it as? JsonObject}?.strOrNull("url"),Modifier.size(82.dp));Spacer(Modifier.width(14.dp));Column{Text(profile?.str("displayName")?.takeIf{it.isNotBlank()}?:"AFTRHRS member",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=Color.White);Text(u?.str("email").orEmpty(),color=Muted);Text(u?.str("verification").orEmpty(),color=Lavender)}}};SettingsItem(Icons.Default.Edit,"Edit profile","Photos, bio, identity and interests"){editor=true};if(isAdmin)SettingsItem(Icons.Default.VerifiedUser,"Admin reviews","Approve or reject photos and identity submissions"){adminPanel=true};SettingsItem(if(locationSharing)Icons.Default.LocationOn else Icons.Default.LocationOff,if(locationSharing)"Location sharing is on" else "Share current area",if(locationSharing)"Live while AFTRHRS is open · tap to stop" else "Off · tap to enable"){if(!locationBusy){locationBusy=true;vm.runTask{try{if(locationSharing){ApiClient.request("location/disable",HttpMethod.Post);vm.refresh()}else if(ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED||ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED){publishCurrentLocation(context);vm.refresh()}else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION))}finally{locationBusy=false}}}};SettingsItem(Icons.Default.Security,"Privacy & safety","Visibility, requests, receipts and discovery"){privacy=true};Text("Safety & Support",Modifier.padding(start=16.dp,top=18.dp),color=Lavender,fontWeight=FontWeight.Bold);SettingsItem(Icons.Default.HealthAndSafety,"Child Safety Standards","Our commitment to protecting children"){openLegal(PublicLinks.CHILD_SAFETY_STANDARDS)};SettingsItem(Icons.Default.Report,"Report a Child Safety Concern","Report suspected underage use, exploitation or abuse"){openLegal(PublicLinks.CHILD_SAFETY_REPORT)};SettingsItem(Icons.Default.Groups,"Community Guidelines","How we keep AFTRHRS safe"){openLegal(PublicLinks.COMMUNITY_GUIDELINES)};SettingsItem(Icons.Default.Block,"Blocked Members","Manage members you have blocked"){openBlockedMembers=true;privacy=true};SettingsItem(Icons.Default.SupportAgent,"Contact Support","aftrhrs.co.za/contact"){openLegal(PublicLinks.SUPPORT)};SettingsItem(Icons.Default.Description,"Privacy Policy","aftrhrs.co.za/privacy"){openLegal(PublicLinks.PRIVACY)};Text("About AFTRHRS",Modifier.padding(start=16.dp,top=18.dp),color=Lavender,fontWeight=FontWeight.Bold);SettingsItem(Icons.Default.Info,"About AFTRHRS","Policies, app version and build"){about=true};if(!identityVerified)SettingsItem(Icons.Default.VerifiedUser,"Optional ID verification","Submit ID photos to request the verified badge"){identityBadge=true};SettingsItem(Icons.Default.Visibility,"Profile views",if(u?.str("subscription")=="PREMIUM")"See visitors from the last 7 days"else"See your 4 most recent visitors"){profileViews=true};SettingsItem(Icons.Default.Face,"App Lock",if(lockEnabled)"On" else"Off"){setLock(!lockEnabled)};SettingsItem(Icons.Default.Apps,"Discreet app icon",if(canCustomizeIcon)"Choose your home-screen icon"else"Premium feature"){appIcons=true};SettingsItem(Icons.Default.Link,"Linked partners","Invite, confirm and manage partners"){partners=true};SettingsItem(Icons.Default.Collections,"My Vaults","Manage your photo vaults and shared access"){galleries=true};if(ageAssurance!=null&&ageAssurance?.strOrNull("status")!="PASSED"&&(ageAssurance?.bool("enabled")==true||ageAssurance?.strOrNull("status")!="NOT_STARTED"))SettingsItem(Icons.Default.Badge,"Age assurance",when(ageAssurance?.strOrNull("status")){"PENDING"->"Your age check is processing";else->"Review age check status and next steps"}){ageAssuranceScreen=true};SettingsItem(Icons.Default.Email,"Contact support","Email the AFTRHRS support team"){contactSupport()};SettingsItem(Icons.Default.PanTool,"Privacy Policy","aftrhrs.co.za/privacy"){openLegal("https://aftrhrs.co.za/privacy")};SettingsItem(Icons.Default.Description,"End User Licence Agreement","aftrhrs.co.za/eula"){openLegal("https://aftrhrs.co.za/eula")};SettingsItem(Icons.Default.PersonOff,"Delete account","Permanently close your AFTRHRS account"){deletePrompt=true};SettingsItem(Icons.Default.Logout,"Sign out",null){vm.logout()};Spacer(Modifier.height(24.dp))};if(deletePrompt)AlertDialog(
+
     onDismissRequest={if(!deletingAccount)deletePrompt=false},
     title={Text("Delete your AFTRHRS account?")},
     text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -1963,13 +1984,13 @@ private fun profileViewTime(value:String?):String?=value?.let{runCatching{DateUt
     message?.let{AlertDialog(onDismissRequest={message=null},confirmButton={TextButton({message=null}){Text("OK")}},title={Text("Admin review")},text={Text(it)})}
 }
 
-@Composable private fun AdminPhotoQueue(photos:JsonArray,select:(JsonObject)->Unit){LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){if(photos.isEmpty())item{AdminEmptyState(Icons.Default.PhotoLibrary,"No profile photos are waiting for review.")};items(photos.size){index->val photo=photos[index].jsonObject;val user=photo.objectOrNull("user");Column(Modifier.fillMaxWidth().glassCard(),verticalArrangement=Arrangement.spacedBy(10.dp)){AsyncImage(authenticatedImageModel(photo.strOrNull("url")),"Pending profile photo",Modifier.fillMaxWidth().heightIn(min=220.dp,max=430.dp).clip(RoundedCornerShape(18.dp)).clickable{select(photo)},contentScale=ContentScale.Crop);Text(user?.objectOrNull("profile")?.strOrNull("displayName")?:user?.strOrNull("email")?:"Member",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium);profileViewTime(photo.strOrNull("createdAt"))?.let{Text("Submitted $it",color=Muted)};ElectricButton({select(photo)},Modifier.fillMaxWidth()){Text("Review photo")}}}}}
+@Composable private fun AdminPhotoQueue(photos:JsonArray,select:(JsonObject)->Unit){LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){if(photos.isEmpty())item{AdminEmptyState(Icons.Default.PhotoLibrary,"No profile photos are waiting for review.")};items(photos.size){index->val photo=photos[index].jsonObject;val user=photo.objectOrNull("user");Column(Modifier.fillMaxWidth().glassCard(),verticalArrangement=Arrangement.spacedBy(10.dp)){ProtectedMediaImage(authenticatedImageModel(photo.strOrNull("url")),"Pending profile photo",Modifier.fillMaxWidth().heightIn(min=220.dp,max=430.dp).clip(RoundedCornerShape(18.dp)).clickable{select(photo)},contentScale=ContentScale.Crop);Text(user?.objectOrNull("profile")?.strOrNull("displayName")?:user?.strOrNull("email")?:"Member",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium);profileViewTime(photo.strOrNull("createdAt"))?.let{Text("Submitted $it",color=Muted)};ElectricButton({select(photo)},Modifier.fillMaxWidth()){Text("Review photo")}}}}}
 
 @Composable private fun AdminIdentityQueue(members:List<JsonObject>,select:(JsonObject)->Unit){LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){if(members.isEmpty())item{AdminEmptyState(Icons.Default.Badge,"No identity submissions are waiting for review.")};items(members.size){index->val member=members[index];val verification=member.objectOrNull("verification");val evidence=member.objectOrNull("_count")?.int("verificationEvidence")?:0;Column(Modifier.fillMaxWidth().glassCard(),verticalArrangement=Arrangement.spacedBy(6.dp)){Text(member.objectOrNull("profile")?.strOrNull("displayName")?:member.strOrNull("email")?:"Member",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium);member.strOrNull("email")?.let{Text(it,color=Muted)};Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){AssistChip({},label={Text(verification?.str("status")?:"PENDING")});AssistChip({},label={Text("$evidence / 3 images")})};profileViewTime(verification?.strOrNull("submittedAt"))?.let{Text("Submitted $it",color=Muted,style=MaterialTheme.typography.bodySmall)};ElectricButton({select(member)},Modifier.fillMaxWidth(),enabled=evidence==3){Text(if(evidence==3)"Review identity"else"Waiting for all evidence")}}}}}
 
 @Composable private fun AdminEmptyState(icon:androidx.compose.ui.graphics.vector.ImageVector,text:String){Box(Modifier.fillMaxWidth().padding(vertical=70.dp),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){Icon(icon,null,tint=Muted,modifier=Modifier.size(58.dp));Text(text,color=Muted,textAlign=androidx.compose.ui.text.style.TextAlign.Center)}}}
 
-@Composable private fun PhotoReviewDialog(photo:JsonObject,busy:Boolean,dismiss:()->Unit,decide:(String,String)->Unit){var note by remember(photo){mutableStateOf("")};AlertDialog(onDismissRequest={if(!busy)dismiss()},title={Text("Profile photo review")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){AsyncImage(authenticatedImageModel(photo.strOrNull("url")),"Profile photo awaiting moderation",Modifier.fillMaxWidth().heightIn(min=280.dp,max=470.dp).clip(RoundedCornerShape(16.dp)),contentScale=ContentScale.Fit);OutlinedTextField(note,{note=it.take(500)},label={Text("Reason if rejecting")},minLines=3,modifier=Modifier.fillMaxWidth())}},dismissButton={OutlinedButton({decide("REJECTED",note.trim())},enabled=!busy&&note.isNotBlank()){Text("Reject")}},confirmButton={ElectricButton({decide("APPROVED",note.trim())},enabled=!busy){Text(if(busy)"Saving…"else"Approve")}})}
+@Composable private fun PhotoReviewDialog(photo:JsonObject,busy:Boolean,dismiss:()->Unit,decide:(String,String)->Unit){var note by remember(photo){mutableStateOf("")};AlertDialog(onDismissRequest={if(!busy)dismiss()},title={Text("Profile photo review")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){ProtectedMediaImage(authenticatedImageModel(photo.strOrNull("url")),"Profile photo awaiting moderation",Modifier.fillMaxWidth().heightIn(min=280.dp,max=470.dp).clip(RoundedCornerShape(16.dp)),contentScale=ContentScale.Fit);OutlinedTextField(note,{note=it.take(500)},label={Text("Reason if rejecting")},minLines=3,modifier=Modifier.fillMaxWidth())}},dismissButton={OutlinedButton({decide("REJECTED",note.trim())},enabled=!busy&&note.isNotBlank()){Text("Reject")}},confirmButton={ElectricButton({decide("APPROVED",note.trim())},enabled=!busy){Text(if(busy)"Saving…"else"Approve")}})}
 
 @Composable private fun IdentityReviewDialog(member:JsonObject,busy:Boolean,dismiss:()->Unit,decide:(String,String)->Unit){
     var note by remember(member){mutableStateOf("")}
@@ -1981,7 +2002,7 @@ private fun profileViewTime(value:String?):String?=value?.let{runCatching{DateUt
             Text(member.objectOrNull("profile")?.strOrNull("displayName")?:member.strOrNull("email")?:"Member",fontWeight=FontWeight.Bold)
             listOf("id-front" to "ID front","id-back" to "ID back","selfie-with-id" to "Selfie holding ID").forEach{(slug,label)->
                 Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
-                    AsyncImage(authenticatedImageModel("/api/v1/admin/verifications/$id/evidence/$slug"),label,Modifier.fillMaxWidth().heightIn(min=190.dp,max=360.dp).clip(RoundedCornerShape(14.dp)),contentScale=ContentScale.Fit)
+                    ProtectedMediaImage(authenticatedImageModel("/api/v1/admin/verifications/$id/evidence/$slug"),label,Modifier.fillMaxWidth().heightIn(min=190.dp,max=360.dp).clip(RoundedCornerShape(14.dp)),contentScale=ContentScale.Fit)
                     Text(label,color=Lavender,fontWeight=FontWeight.SemiBold)
                 }
             }
@@ -2001,7 +2022,7 @@ private data class LauncherIconChoice(val id:String,val title:String,val compone
 
 @Composable private fun PrivacyToggle(title:String,checked:Boolean,enabled:Boolean=true,onChecked:(Boolean)->Unit){Row(Modifier.fillMaxWidth().padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically){Text(title,color=if(enabled)Color.White else Muted,modifier=Modifier.weight(1f));Switch(checked,onChecked,enabled=enabled)}}
 @Composable private fun PrivacySection(title:String,content:@Composable ColumnScope.()->Unit){Column(Modifier.fillMaxWidth().glassCard(),verticalArrangement=Arrangement.spacedBy(2.dp)){Text(title,color=Lavender,fontWeight=FontWeight.Bold,modifier=Modifier.padding(bottom=3.dp));content()}}
-@Composable private fun PrivacySettings(vm:AppViewModel,dismiss:()->Unit){
+@Composable private fun PrivacySettings(vm:AppViewModel,initiallyExpandBlocked:Boolean=false,dismiss:()->Unit){
     val user=vm.user.value
     val preference=user?.objectOrNull("preference")
     var canBrowsePrivately by remember { mutableStateOf(false) }
@@ -2016,15 +2037,15 @@ private data class LauncherIconChoice(val id:String,val title:String,val compone
         PrivacySection("The Grid"){PrivacyToggle("Mark profiles I've chatted with",markChatted){markChatted=it};PrivacyToggle("Show unread message counts",showUnread){showUnread=it};Text("These indicators are only visible to you.",color=Muted,style=MaterialTheme.typography.bodySmall)}
         PrivacySection("Connections"){PrivacyToggle("Allow message requests",allowRequests){allowRequests=it};PrivacyToggle("Share read receipts",readReceipts){readReceipts=it}}
         PrivacySection("Notifications"){PrivacyToggle("Allow notifications",notifications){notifications=it;if(it&&Build.VERSION.SDK_INT>=33)notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)};PrivacyToggle("Enable Crush Alerts",crushAlerts){crushAlerts=it};Text("Get an alert when a mutual like is online and ready to chat.",color=Muted,style=MaterialTheme.typography.bodySmall);Text("Notification previews",color=if(notifications)Color.White else Muted,modifier=Modifier.padding(top=5.dp));Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(preview=="PRIVATE",{preview="PRIVATE"},label={Text("Private")},enabled=notifications);FilterChip(preview=="FULL",{preview="FULL"},label={Text("Full")},enabled=notifications)}}
-        PrivacySection("Blocked members"){BlockedMembersManager(vm)}
+        PrivacySection("Blocked members"){BlockedMembersManager(vm,initiallyExpandBlocked)}
         Text("Your exact coordinates are never shown to other members. Private browsing hides profile visits and requires Premium. Android notification permission can also be changed in system settings.",color=Muted,style=MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){OutlinedButton(dismiss,Modifier.weight(1f)){Text("Cancel")};ElectricButton(onClick={saving=true;vm.runTask{try{ApiClient.request("preferences",HttpMethod.Patch,buildJsonObject{put("showAge",showAge);put("showPosition",showPosition);put("hideOnline",hideOnline);put("hideDistance",hideDistance);put("pauseDiscovery",pauseDiscovery);put("browsePrivately",canBrowsePrivately&&browsePrivately);put("markChattedOnGrid",markChatted);put("showGridMessageCount",showUnread);put("allowRequests",allowRequests);put("allowReadReceipts",readReceipts);put("notifications",notifications);put("crushAlerts",crushAlerts);put("notificationPreview",preview)});vm.refresh();Presence.reconnect();dismiss()}finally{saving=false}}},modifier=Modifier.weight(1f),enabled=!saving){if(saving)CircularProgressIndicator(Modifier.size(20.dp),color=Color.White,strokeWidth=2.dp)else Text("Save")}}
         Spacer(Modifier.height(28.dp))
     }
 }
 
-@Composable private fun BlockedMembersManager(vm:AppViewModel){
-    var expanded by remember { mutableStateOf(false) }
+@Composable private fun BlockedMembersManager(vm:AppViewModel,initiallyExpanded:Boolean=false){
+    var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
     var members by remember { mutableStateOf<List<JsonObject>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<JsonObject?>(null) }
@@ -2040,7 +2061,8 @@ private data class LauncherIconChoice(val id:String,val title:String,val compone
             }
         }
     }
-    TextButton(onClick={expanded=!expanded; if(!expanded)Unit else if(members==null)refresh()}){
+    LaunchedEffect(expanded) { if(expanded && members==null) refresh() }
+    TextButton(onClick={expanded=!expanded}){
         Icon(Icons.Default.PersonOff,null,tint=Lavender)
         Spacer(Modifier.width(8.dp))
         Text(if(expanded)"Hide blocked members"else"Manage blocked members",color=Lavender)
@@ -2127,7 +2149,7 @@ private val defaultProfileAvatars = listOf(
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         EditorSection("Profile photos"){
             val primaryId=photos.map{it.jsonObject}.firstOrNull{it.str("moderationStatus")=="APPROVED"}?.str("id")
-            if(photos.isNotEmpty())Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)){photos.forEachIndexed{index,item->val photo=item.jsonObject;val approved=photo.str("moderationStatus")=="APPROVED";val primary=photo.str("id")==primaryId;Column(Modifier.width(132.dp).border(if(primary)2.dp else 1.dp,if(primary)Electric else Color.White.copy(alpha=.14f),RoundedCornerShape(16.dp)).padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){Box{AsyncImage(authenticatedImageModel(photo.strOrNull("url")),null,Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Crop);IconButton({photoBusy=true;vm.runTask{try{ApiClient.request("profiles/photos/${photo.str("id")}",HttpMethod.Delete);vm.refresh();photos=vm.user.value?.array("photos")?:JsonArray(emptyList())}finally{photoBusy=false}}},Modifier.align(Alignment.TopEnd).size(30.dp).background(Color.Black.copy(alpha=.7f),CircleShape),enabled=!photoBusy){Icon(Icons.Default.Close,"Remove photo",tint=Color.White,modifier=Modifier.size(17.dp))};if(primary)Text("PRIMARY",color=Color.White,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold,modifier=Modifier.align(Alignment.BottomStart).padding(6.dp).background(Electric,RoundedCornerShape(50)).padding(horizontal=7.dp,vertical=3.dp))};Text(if(approved)if(primary)"Default photo"else"Approved"else photo.str("moderationStatus").lowercase().replaceFirstChar{it.uppercase()},color=if(primary)Lavender else Muted,style=MaterialTheme.typography.labelSmall);Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){IconButton({movePhoto(index,index-1)},enabled=!photoBusy&&index>0){Icon(Icons.Default.ChevronLeft,"Move left")};IconButton({movePhoto(index,index+1)},enabled=!photoBusy&&index<photos.lastIndex){Icon(Icons.Default.ChevronRight,"Move right")}};OutlinedButton({makePrimary(photo)},Modifier.fillMaxWidth(),enabled=!photoBusy&&approved&&!primary,contentPadding=PaddingValues(horizontal=5.dp,vertical=2.dp)){Icon(Icons.Default.Star,null,Modifier.size(16.dp));Text(if(primary)" Primary"else" Make primary",style=MaterialTheme.typography.labelSmall)}}}};Text("Use the arrows to arrange your photos. Your primary approved photo appears first on your profile.",color=Muted,style=MaterialTheme.typography.bodySmall);OutlinedButton({picker.launch("image/*")},Modifier.fillMaxWidth(),enabled=!photoBusy){Icon(Icons.Default.AddPhotoAlternate,null);Text(" Add profile photo")};OutlinedButton({showAvatarPicker=true},Modifier.fillMaxWidth(),enabled=!photoBusy){Icon(Icons.Default.AccountCircle,null);Text(" Choose an AFTRHRS avatar")}}
+            if(photos.isNotEmpty())Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)){photos.forEachIndexed{index,item->val photo=item.jsonObject;val approved=photo.str("moderationStatus")=="APPROVED";val primary=photo.str("id")==primaryId;Column(Modifier.width(132.dp).border(if(primary)2.dp else 1.dp,if(primary)Electric else Color.White.copy(alpha=.14f),RoundedCornerShape(16.dp)).padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){Box{ProtectedMediaImage(authenticatedImageModel(photo.strOrNull("url")),null,Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Crop);IconButton({photoBusy=true;vm.runTask{try{ApiClient.request("profiles/photos/${photo.str("id")}",HttpMethod.Delete);vm.refresh();photos=vm.user.value?.array("photos")?:JsonArray(emptyList())}finally{photoBusy=false}}},Modifier.align(Alignment.TopEnd).size(30.dp).background(Color.Black.copy(alpha=.7f),CircleShape),enabled=!photoBusy){Icon(Icons.Default.Close,"Remove photo",tint=Color.White,modifier=Modifier.size(17.dp))};if(primary)Text("PRIMARY",color=Color.White,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold,modifier=Modifier.align(Alignment.BottomStart).padding(6.dp).background(Electric,RoundedCornerShape(50)).padding(horizontal=7.dp,vertical=3.dp))};Text(if(approved)if(primary)"Default photo"else"Approved"else photo.str("moderationStatus").lowercase().replaceFirstChar{it.uppercase()},color=if(primary)Lavender else Muted,style=MaterialTheme.typography.labelSmall);Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){IconButton({movePhoto(index,index-1)},enabled=!photoBusy&&index>0){Icon(Icons.Default.ChevronLeft,"Move left")};IconButton({movePhoto(index,index+1)},enabled=!photoBusy&&index<photos.lastIndex){Icon(Icons.Default.ChevronRight,"Move right")}};OutlinedButton({makePrimary(photo)},Modifier.fillMaxWidth(),enabled=!photoBusy&&approved&&!primary,contentPadding=PaddingValues(horizontal=5.dp,vertical=2.dp)){Icon(Icons.Default.Star,null,Modifier.size(16.dp));Text(if(primary)" Primary"else" Make primary",style=MaterialTheme.typography.labelSmall)}}}};Text("Use the arrows to arrange your photos. Your primary approved photo appears first on your profile.",color=Muted,style=MaterialTheme.typography.bodySmall);OutlinedButton({picker.launch("image/*")},Modifier.fillMaxWidth(),enabled=!photoBusy){Icon(Icons.Default.AddPhotoAlternate,null);Text(" Add profile photo")};OutlinedButton({showAvatarPicker=true},Modifier.fillMaxWidth(),enabled=!photoBusy){Icon(Icons.Default.AccountCircle,null);Text(" Choose an AFTRHRS avatar")}}
         if(showAvatarPicker) AlertDialog(
             onDismissRequest={if(!photoBusy)showAvatarPicker=false},
             title={Text("Choose an AFTRHRS avatar")},
@@ -2135,7 +2157,7 @@ private val defaultProfileAvatars = listOf(
                 Text("Illustrated avatars are approved immediately. Your existing photos stay in place.",color=Muted)
                 defaultProfileAvatars.chunked(2).forEach{pair->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     pair.forEach{(id,label)->Column(Modifier.weight(1f).clickable(enabled=!photoBusy){chooseAvatar(id)},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
-                        AsyncImage(authenticatedImageModel("/default-avatars/$id.webp"),label,Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Crop)
+                        ProtectedMediaImage(authenticatedImageModel("/default-avatars/$id.webp"),label,Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(12.dp)),contentScale=ContentScale.Crop)
                         Text(label,color=Color.White,style=MaterialTheme.typography.labelSmall)
                     }}
                     if(pair.size==1)Spacer(Modifier.weight(1f))
@@ -2222,7 +2244,7 @@ private val defaultProfileAvatars = listOf(
                     items(photos.size){index->
                         val photo=photos[index].jsonObject
                         Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
-                            AsyncImage(authenticatedImageModel(photo.str("url")),null,Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)),contentScale=ContentScale.Crop)
+                            ProtectedMediaImage(authenticatedImageModel(photo.str("url")),null,Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)),contentScale=ContentScale.Crop)
                             Spacer(Modifier.weight(1f))
                             IconButton({vm.runTask{busy=true;try{
                                 val ids=photos.map{it.jsonObject.str("id")}.toMutableList()

@@ -35,6 +35,7 @@ object ApiClient {
             header("X-AFTRHRS-Client", "AFTRHRS-Native-Android/1.0")
         }
     }
+    @Volatile var onAuthenticationExpired: (() -> Unit)? = null
 
     suspend fun request(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement {
         val response = client.request(BASE + path) {

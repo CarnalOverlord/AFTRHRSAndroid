@@ -16,11 +16,25 @@ object Network {
     fun initialize(context: Context) {
         if (::http.isInitialized) return
         cookieJar = PersistentCookieJar(context.getSharedPreferences("aftrhrs_session", Context.MODE_PRIVATE))
-        http = OkHttpClient.Builder().cookieJar(cookieJar).build()
+        http = OkHttpClient.Builder()
+            .cookieJar(cookieJar)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val requestHadSession = cookieHeader().contains("ah_session=")
+                val response = chain.proceed(request)
+                if (response.code == 401 && requestHadSession) {
+                    clearSessionCookie()
+                    ApiClient.onAuthenticationExpired?.invoke()
+                }
+                response
+            }
+            .build()
     }
 
     fun cookieHeader(): String = cookieJar.loadForRequest(ApiClient.ORIGIN.toHttpUrl())
         .joinToString("; ") { "${it.name}=${it.value}" }
+
+    fun clearSessionCookie() = cookieJar.clearSessionCookie()
 }
 
 private class PersistentCookieJar(private val preferences: SharedPreferences) : CookieJar {
@@ -44,6 +58,11 @@ private class PersistentCookieJar(private val preferences: SharedPreferences) : 
     @Synchronized override fun loadForRequest(url: HttpUrl): List<Cookie> {
         if (removeExpired()) persist()
         return cookies.filter { it.matches(url) }
+    }
+
+    @Synchronized fun clearSessionCookie() {
+        cookies.removeAll { it.name == "ah_session" }
+        persist()
     }
 
     private fun removeExpired(): Boolean = cookies.removeAll { it.expiresAt <= System.currentTimeMillis() }

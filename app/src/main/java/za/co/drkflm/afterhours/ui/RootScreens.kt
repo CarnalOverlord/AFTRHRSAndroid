@@ -6,6 +6,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -34,8 +39,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.core.*
 import android.provider.Settings
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
@@ -94,39 +99,47 @@ import kotlin.coroutines.resume
             }
         }
     }
-    NightBackground {
-        when {
-            vm.phase.value == SessionPhase.Loading -> LaunchScreen()
-            vm.phase.value == SessionPhase.SignedOut -> AuthScreen(vm)
-            locked -> LockScreen(authenticating, authError, unlock)
-            !vm.canEnter -> LivenessGateScreen(vm)
-            else -> MainTabs(vm, lockEnabled, setLock)
+    Box(Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = vm.phase.value,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(350)) },
+            label = "aftrhrs-session-phase"
+        ) { phase ->
+            when (phase) {
+                SessionPhase.Loading -> LaunchScreen()
+                SessionPhase.SignedOut -> NightBackground { AuthScreen(vm) }
+                SessionPhase.SignedIn -> NightBackground {
+                    when {
+                        locked -> LockScreen(authenticating, authError, unlock)
+                        !vm.canEnter -> LivenessGateScreen(vm)
+                        else -> MainTabs(vm, lockEnabled, setLock)
+                    }
+                }
+            }
         }
         vm.error.value?.let { message -> AlertDialog(onDismissRequest={vm.error.value=null}, confirmButton={TextButton(onClick={vm.error.value=null}){Text("OK")}}, title={Text("AFTRHRS")}, text={Text(message)}) }
     }
 }
 
 @Composable private fun LaunchScreen() {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment=Alignment.TopCenter) {
-        Image(painterResource(R.drawable.splash_neon_moon), "AFTRHRS Neon Moon", Modifier.fillMaxSize(), contentScale=ContentScale.Fit)
-        AFTRHRSNeonLoader(Modifier.offset(y=maxHeight * .695f - 24.dp).size(48.dp))
-    }
-}
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val imageWidth = 941.dp
+        val imageHeight = 1672.dp
+        val scale = maxOf(maxWidth.value / imageWidth.value, maxHeight.value / imageHeight.value)
+        val renderedWidth = imageWidth * scale
+        val renderedHeight = imageHeight * scale
+        val imageTop = (maxHeight - renderedHeight) / 2
 
-@Composable fun AFTRHRSNeonLoader(modifier: Modifier = Modifier) {
-    val context=LocalContext.current
-    val reduceMotion=remember { Settings.Global.getFloat(context.contentResolver,"animator_duration_scale",1f)==0f }
-    val transition=rememberInfiniteTransition(label="neon-loader")
-    val rotation by transition.animateFloat(initialValue=0f,targetValue=360f,animationSpec=infiniteRepeatable(tween(1200,easing=LinearEasing),RepeatMode.Restart),label="rotation")
-    val glow by transition.animateFloat(initialValue=.45f,targetValue=1f,animationSpec=infiniteRepeatable(tween(900,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="glow")
-    Canvas(modifier.semantics { contentDescription="Loading" }) {
-        val stroke=2.dp.toPx()
-        val diameter=size.minDimension-stroke
-        val colors=listOf(Color(0xFFA020F0),Color(0xFFCC20FF),Color(0xFFFF00FF),Color(0xFFEDE4FF))
-        drawArc(Color(0x99502A70),0f,360f,false,style=Stroke(stroke))
-        val angle=if(reduceMotion)0f else rotation
-        drawArc(Brush.sweepGradient(colors),-90f+angle,108f,false,style=Stroke(3.2.dp.toPx(),cap=StrokeCap.Round))
-        drawArc(Brush.sweepGradient(colors.map{it.copy(alpha=if(reduceMotion).28f else .25f*glow)}),-90f+angle,108f,false,style=Stroke(7.dp.toPx(),cap=StrokeCap.Round))
+        Image(
+            painter = painterResource(R.drawable.splash_neon_moon),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier.align(Alignment.Center).size(renderedWidth, renderedHeight)
+        )
+        AFTRHRSNeonLoader(
+            modifier = Modifier.align(Alignment.TopCenter).offset(y = 1240.dp * scale + imageTop - 24.dp)
+        )
     }
 }
 
@@ -142,6 +155,11 @@ import kotlin.coroutines.resume
     var recoverySent by remember { mutableStateOf(false) }
     var recoveryError by remember { mutableStateOf<String?>(null) }
     val recoveryScope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val validAdultBirthDate = remember(birth) { za.co.aftrhrs.data.RegistrationPolicy.isAdultBirthDate(birth) }
+    fun openPublicPage(url: String) {
+        PublicLinks.open(context, url) { vm.error.value = "Unable to open this page. Check your connection and try again." }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment=Alignment.CenterHorizontally) {
         Spacer(Modifier.height(32.dp)); Image(painterResource(R.drawable.wordmark), "AFTRHRS", Modifier.fillMaxWidth().height(120.dp), contentScale=ContentScale.Fit); Text("The night starts here.", color=Lavender, style=MaterialTheme.typography.titleLarge); Spacer(Modifier.height(24.dp))
         if (recovering) {
@@ -172,10 +190,28 @@ import kotlin.coroutines.resume
         Spacer(Modifier.height(18.dp)); Column(Modifier.fillMaxWidth().glassCard(), verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if(join){ OutlinedTextField(name,{name=it},label={Text("Display name")},modifier=Modifier.fillMaxWidth()); OutlinedTextField(birth,{birth=it},label={Text("Date of birth (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth()) }
             OutlinedTextField(email,{email=it},label={Text("Email")},singleLine=true,modifier=Modifier.fillMaxWidth()); OutlinedTextField(password,{password=it},label={Text("Password")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
-            if(join) Row(verticalAlignment=Alignment.Top) { Checkbox(consent,{consent=it}); Text("I confirm that I am at least 18 and accept the AFTRHRS End User Licence Agreement.", color=Muted, style=MaterialTheme.typography.bodySmall, modifier=Modifier.padding(top=12.dp)) }
+            if(join) {
+                Text("AFTRHRS is strictly for individuals aged 18 and older. Child sexual abuse and exploitation are prohibited without exception.", color=Color.White, style=MaterialTheme.typography.bodyMedium)
+                Row(verticalAlignment=Alignment.Top) {
+                    Checkbox(consent,{consent=it})
+                    Text("I confirm that I am 18 years of age or older. I agree to the Terms of Use, Community Guidelines and Child Safety Standards, and acknowledge the Privacy Policy.", color=Muted, style=MaterialTheme.typography.bodySmall, modifier=Modifier.padding(top=12.dp))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center) {
+                    TextButton(onClick={openPublicPage(PublicLinks.TERMS)}) { Text("Terms") }
+                    TextButton(onClick={openPublicPage(PublicLinks.PRIVACY)}) { Text("Privacy") }
+                    TextButton(onClick={openPublicPage(PublicLinks.COMMUNITY_GUIDELINES)}) { Text("Guidelines") }
+                    TextButton(onClick={openPublicPage(PublicLinks.CHILD_SAFETY_STANDARDS)}) { Text("Child safety") }
+                }
+                if (!validAdultBirthDate) Text("Enter a valid date of birth showing you are at least 18.", color=MaterialTheme.colorScheme.error, style=MaterialTheme.typography.bodySmall)
+            }
         }
         if (!join) TextButton(onClick={ recoveryEmail=email; recovering=true; recoverySent=false; recoveryError=null }) { Text("Forgot password?") }
-        Spacer(Modifier.height(20.dp)); NeonButton(if(join) "Create account" else "Enter AFTRHRS", email.isNotBlank() && password.length>=8 && (!join || (name.length>=2 && consent))) { if(join) vm.register(email,password,name,"${birth}T00:00:00Z",consent) else vm.login(email,password) }; Spacer(Modifier.height(18.dp)); Text("Adults only · Be real · Be respectful", color=Muted, style=MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(20.dp)); NeonButton(if(join) "Create account" else "Enter AFTRHRS", email.isNotBlank() && password.length>=8 && (!join || (name.length>=2 && consent && validAdultBirthDate))) { if(join) vm.register(email,password,name,"${birth}T00:00:00Z",consent) else vm.login(email,password) }; Spacer(Modifier.height(18.dp)); Text("Adults only · Be real · Be respectful", color=Muted, style=MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center) {
+            TextButton(onClick={openPublicPage(PublicLinks.CHILD_SAFETY_STANDARDS)}) { Text("Child Safety Standards") }
+            TextButton(onClick={openPublicPage(PublicLinks.CHILD_SAFETY_REPORT)}) { Text("Report a concern") }
+        }
+        TextButton(onClick={openPublicPage(PublicLinks.SUPPORT)}) { Text("Contact Support") }
     }
 }
 

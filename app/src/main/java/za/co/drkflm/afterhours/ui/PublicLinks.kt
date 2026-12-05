@@ -1,0 +1,24 @@
+package za.co.aftrhrs.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+
+object PublicLinks {
+    const val CHILD_SAFETY_STANDARDS = "https://aftrhrs.co.za/child-safety"
+    const val CHILD_SAFETY_REPORT = "https://aftrhrs.co.za/contact?topic=child-safety"
+    const val COMMUNITY_GUIDELINES = "https://aftrhrs.co.za/community-guidelines"
+    const val PRIVACY = "https://aftrhrs.co.za/privacy"
+    const val TERMS = "https://aftrhrs.co.za/eula"
+    const val SUPPORT = "https://aftrhrs.co.za/contact"
+
+    fun open(context: Context, url: String, onUnavailable: () -> Unit = {}) {
+        val uri = runCatching { Uri.parse(url) }.getOrNull()
+        if (uri?.scheme != "https" || uri.host != "aftrhrs.co.za") {
+            onUnavailable()
+            return
+        }
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            .onFailure { onUnavailable() }
+    }
+}
