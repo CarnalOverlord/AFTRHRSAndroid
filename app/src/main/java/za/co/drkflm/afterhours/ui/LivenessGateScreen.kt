@@ -11,12 +11,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.ContextCompat
 import com.amplifyframework.auth.AWSCredentials
 import com.amplifyframework.auth.AWSCredentialsProvider
@@ -54,7 +60,7 @@ import java.time.Instant
 private data class LivenessChallenge(val sessionId: String, val providerSessionId: String, val region: String)
 
 @Composable
-fun LivenessGateScreen(vm: AppViewModel) {
+fun LivenessGateScreen(vm: AppViewModel, ageAssuranceOnly: Boolean = false, onClose: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var challenge by remember { mutableStateOf<LivenessChallenge?>(null) }
@@ -183,7 +189,8 @@ fun LivenessGateScreen(vm: AppViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(if (completed) "Liveness confirmed" else "A quick camera safety check", style = MaterialTheme.typography.headlineSmall)
+        if (ageAssuranceOnly) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){IconButton(onClose){Icon(Icons.Default.ArrowBack,"Back")};Text("Age assurance check",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)}
+        Text(if (completed) if(ageAssuranceOnly) "Age check complete" else "Liveness confirmed" else if(ageAssuranceOnly) "A quick age check" else "A quick camera safety check", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(14.dp))
         Text(
             if (completed && ageStatus == "PASSED") "Your liveness and age assurance checks were confirmed by AFTRHRS. Continue to your profile and the app."
@@ -240,7 +247,8 @@ fun LivenessGateScreen(vm: AppViewModel) {
             message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         Spacer(Modifier.height(20.dp))
-        TextButton(onClick = { vm.logout() }) { Text("Sign out") }
+        if (ageAssuranceOnly && completed && ageStatus == "PASSED") TextButton(onClick=onClose){Text("Done")}
+        else if (!ageAssuranceOnly) TextButton(onClick = { vm.logout() }) { Text("Sign out") }
     }
 }
 
