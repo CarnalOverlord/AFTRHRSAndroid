@@ -8,7 +8,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.MediaRecorder
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Build
 import android.view.WindowManager
 import android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE
@@ -247,8 +251,8 @@ private fun discoveryPath(radius:Int,filters:DiscoveryFilters,advanced:Boolean):
                     Text("/ $limit left",color=Color.White.copy(alpha=.85f),style=MaterialTheme.typography.labelSmall)
                 }
                 Row(Modifier.align(Alignment.CenterEnd).padding(end=9.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    SpotlightAction("✕",Color(0xFFFF4365),busy){swipe("LEFT")}
-                    SpotlightAction("♥",Color(0xFFFF45A2),busy){swipe("RIGHT")}
+                    SpotlightAction("🥶",Color(0xFFFF4365),busy){swipe("LEFT")}
+                    SpotlightAction("🥵",Color(0xFFFF45A2),busy){swipe("RIGHT")}
                 }
             }
             else -> Column(Modifier.align(Alignment.Center).padding(horizontal=18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)) {
@@ -553,7 +557,7 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
 @Composable fun LikesScreen(vm:AppViewModel){var tab by remember{mutableIntStateOf(0)};var items by remember{mutableStateOf<JsonArray>(JsonArray(emptyList()))};var selected by remember{mutableStateOf<String?>(null)};suspend fun load(){val data=ApiClient.request(when(tab){0->"likes/received";1->"likes";else->"likes/matches"});items=if(data is JsonArray)data else data.jsonObject.array("items")};LaunchedEffect(tab){vm.runTask{load()}};selected?.let{ProfileScreen(vm,it){selected=null};return};Column{Header("Likes","Connections waiting in the wings");TabRow(tab){Tab(tab==0,{tab=0},text={Text("Liked you")});Tab(tab==1,{tab=1},text={Text("You liked")});Tab(tab==2,{tab=2},text={Text("Matches")})};LazyColumn{if(items.isEmpty())item{Text("No likes here yet.",color=Muted,modifier=Modifier.padding(24.dp))};items(items.size){i->val p=items[i].jsonObject;val detail=p.strOrNull("bio").visibleProfileValue()?:p.strOrNull("city").visibleProfileValue();ListItem(headlineContent={Text(p.str("displayName"),fontWeight=FontWeight.Bold)},supportingContent=detail?.let{{Text(it,maxLines=2)}},leadingContent={Avatar(p.strOrNull("photo"))},modifier=Modifier.clickable{selected=p.str("id")})}}}
 }
 
-private fun conversationPreview(c:JsonObject):String { val m=c["lastMessage"]?.jsonObject; if(c.str("status")=="REQUESTED")return when { m==null->"Message request";m.bool("viewOnce")->"Quickie 😈 in message request";m.str("body").startsWith("GALLERY_SHARE:")->"Vault shared in message request";m.str("body").startsWith("LOCATION:")->"Location shared in message request";m.str("kind").uppercase() in setOf("IMAGE","GIF")->"Photo in message request";m.str("kind").uppercase()=="VIDEO"->"Video in message request";else->"Message request: ${m.str("body").take(72)}" };if(m==null)return "Start chatting";val body=m.str("body");if(body.startsWith("GALLERY_SHARE:"))return "Vault shared";if(body.startsWith("LOCATION:"))return "📍 Shared location";return when(m.str("kind").uppercase()){ "IMAGE","GIF"->"Image received";"VIDEO"->"Video received";"GALLERY"->"Vault shared";else->body } }
+private fun conversationPreview(c:JsonObject):String { val m=c["lastMessage"]?.jsonObject; if(c.str("status")=="REQUESTED")return when { m==null->"Message request";m.bool("viewOnce")->"Quickie 😈 in message request";m.str("body").startsWith("GALLERY_SHARE:")->"Vault shared in message request";m.str("body").startsWith("LOCATION:")->"Location shared in message request";m.str("kind").uppercase() in setOf("IMAGE","GIF")->"Photo in message request";m.str("kind").uppercase()=="VIDEO"->"Video in message request";m.str("kind").uppercase()=="VOICE"->"Voice note in message request";else->"Message request: ${m.str("body").take(72)}" };if(m==null)return "Start chatting";val body=m.str("body");if(body.startsWith("GALLERY_SHARE:"))return "Vault shared";if(body.startsWith("LOCATION:"))return "📍 Shared location";return when(m.str("kind").uppercase()){ "IMAGE","GIF"->"Image received";"VIDEO"->"Video received";"VOICE"->"Voice note received";"GALLERY"->"Vault shared";else->body } }
 @Composable fun InboxScreen(vm:AppViewModel, chatsReselect:Int=0){
     var tab by remember{mutableIntStateOf(0)}
     var items by remember{mutableStateOf<JsonArray>(JsonArray(emptyList()))}
@@ -649,11 +653,28 @@ private fun conversationPreview(c:JsonObject):String { val m=c["lastMessage"]?.j
     val id=c.str("id")
     val creatorAnnouncement=c.bool("systemAnnouncement")
     var other by remember(c.str("id")) { mutableStateOf(c.objectOrNull("other")) }
+    var voiceNoteComposer by remember(id){mutableStateOf(false)}
+    var pulseExpiresAt by remember(id){mutableStateOf<String?>(null)}
+    var pulseClock by remember(id){mutableLongStateOf(System.currentTimeMillis())}
     var requestStatus by remember(id){mutableStateOf(c.str("status"))}
     var requesterId by remember(id){mutableStateOf(c.str("requestedById"))}
     var chatStreak by remember(id){mutableStateOf(c.objectOrNull("chatStreak"))}
     var responding by remember(id){mutableStateOf(false)}
     val isIncomingRequest=requestStatus=="REQUESTED" && requesterId!=vm.user.value?.str("id")
+    LaunchedEffect(id,requestStatus,other?.strOrNull("userId"),other?.strOrNull("id")) {
+        pulseExpiresAt=null
+        val memberId=other?.strOrNull("userId")?:other?.strOrNull("id")
+        if(requestStatus!="REQUESTED"&&!memberId.isNullOrBlank()){
+            pulseExpiresAt=runCatching{ApiClient.request("profiles/$memberId").jsonObject.objectOrNull("pulse")?.strOrNull("expiresAt")}.getOrNull()
+        }
+    }
+    LaunchedEffect(pulseExpiresAt){
+        while(pulseExpiresAt!=null){
+            pulseClock=System.currentTimeMillis()
+            if(pulseRemainingSeconds(pulseExpiresAt!!,pulseClock,0L)<=0){pulseExpiresAt=null;break}
+            delay(5_000)
+        }
+    }
     var safety by remember(id){mutableStateOf(false)}
     var reportDialog by remember(id){mutableStateOf(false)}
     var blockAfterReport by remember(id){mutableStateOf(false)}
@@ -793,7 +814,7 @@ private fun conversationPreview(c:JsonObject):String { val m=c["lastMessage"]?.j
             IconButton(back){Icon(Icons.Default.ArrowBack,"Back",tint=Color.White)}
             Avatar(other?.strOrNull("photo"),Modifier.size(46.dp).clickable { viewedProfile=other?.strOrNull("userId")?:other?.strOrNull("id") })
             Spacer(Modifier.width(12.dp))
-            Column{Text(other?.str("displayName")?:"Chat",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=Color.White);other?.strOrNull("distance").visibleProfileValue()?.let{Text(it,color=Lavender,style=MaterialTheme.typography.bodySmall)};Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Box(Modifier.size(8.dp).background(if(other?.bool("online")==true)Color(0xFF43D17A)else Color.Gray,CircleShape));Text(if(other?.bool("online")==true)"Online"else"Offline",color=Muted,style=MaterialTheme.typography.bodySmall)}}
+            Column(Modifier.weight(1f)){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Text(other?.str("displayName")?:"Chat",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis);if(pulseExpiresAt?.let{pulseRemainingSeconds(it,pulseClock,0L)>0}==true)Icon(Icons.Default.GraphicEq,"Active Pulse",tint=Color(0xFFD95BFF),modifier=Modifier.size(20.dp))};other?.strOrNull("distance").visibleProfileValue()?.let{Text(it,color=Lavender,style=MaterialTheme.typography.bodySmall)};Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Box(Modifier.size(8.dp).background(if(other?.bool("online")==true)Color(0xFF43D17A)else Color.Gray,CircleShape));Text(if(other?.bool("online")==true)"Online"else"Offline",color=Muted,style=MaterialTheme.typography.bodySmall)}}
         }
         val streakStatus=chatStreak?.strOrNull("status")
         if(requestStatus!="REQUESTED"&&(streakStatus=="active"||streakStatus=="approaching")){
@@ -810,7 +831,7 @@ private fun conversationPreview(c:JsonObject):String { val m=c["lastMessage"]?.j
                 val firstMessage=messages.firstOrNull()?.jsonObject
                 if(firstMessage!=null){
                     Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha=.22f),RoundedCornerShape(10.dp)).padding(11.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                        Text(when{firstMessage.bool("viewOnce")->"Quickie 😈";firstMessage.str("kind").uppercase() in setOf("IMAGE","GIF")->"Photo";firstMessage.str("kind").uppercase()=="VIDEO"->"Video";else->firstMessage.str("body").ifBlank{"Message"}},color=Color.White,maxLines=4,overflow=TextOverflow.Ellipsis)
+                        Text(when{firstMessage.bool("viewOnce")->"Quickie 😈";firstMessage.str("kind").uppercase() in setOf("IMAGE","GIF")->"Photo";firstMessage.str("kind").uppercase()=="VIDEO"->"Video";firstMessage.str("kind").uppercase()=="VOICE"->"Voice note";else->firstMessage.str("body").ifBlank{"Message"}},color=Color.White,maxLines=4,overflow=TextOverflow.Ellipsis)
                         Text(chatMessageTimestamp(firstMessage.str("createdAt")),color=Muted,style=MaterialTheme.typography.labelSmall)
                     }
                 }else Text("Loading message preview…",color=Muted)
@@ -924,7 +945,8 @@ private fun conversationPreview(c:JsonObject):String { val m=c["lastMessage"]?.j
             }
         },enabled=!sendingChatPhotos&&pendingChatPhotos.isNotEmpty()){Text(if(sendingChatPhotos)"Sending…"else"Send ${pendingChatPhotos.size}")}}
     )
-    if(attach)AttachmentSheet(dismiss={attach=false},vm=vm,send={body->vm.runTask{ApiClient.request("conversations/$id/messages",HttpMethod.Post,obj("body" to body,"kind" to "TEXT"));load()}},camera={attach=false;cameraChoice=true},photo={attach=false;mediaChoice=true},myMedia={attach=false;myMediaQuickie=false;myMediaOpen=true},privateGallery={attach=false;chooseGallery=true},quickie={attach=false;quickiePicker=true})
+    if(attach)AttachmentSheet(dismiss={attach=false},vm=vm,send={body->vm.runTask{ApiClient.request("conversations/$id/messages",HttpMethod.Post,obj("body" to body,"kind" to "TEXT"));load()}},camera={attach=false;cameraChoice=true},photo={attach=false;mediaChoice=true},myMedia={attach=false;myMediaQuickie=false;myMediaOpen=true},privateGallery={attach=false;chooseGallery=true},quickie={attach=false;quickiePicker=true},voiceNote={attach=false;voiceNoteComposer=true})
+    if(voiceNoteComposer)VoiceNoteComposerDialog(dismiss={voiceNoteComposer=false},send={file->ApiClient.upload("conversations/$id/voice-notes",file,"audio");runCatching{load()}})
     if(cameraChoice)AlertDialog(onDismissRequest={cameraChoice=false},title={Text("Camera Photo or Video")},text={Column{TextButton(onClick={startCamera(false)}){Text("Take photo")};TextButton(onClick={startCamera(true)}){Text("Record video")}}},confirmButton={TextButton(onClick={cameraChoice=false}){Text("Cancel")}})
     if(mediaChoice)AlertDialog(onDismissRequest={mediaChoice=false},title={Text("Photo or Video")},text={Column{TextButton(onClick={mediaChoice=false;photoPicker.launch("image/*")}){Text("Choose photos")};TextButton(onClick={mediaChoice=false;videoPicker.launch("video/*")}){Text("Choose video")}}},confirmButton={TextButton(onClick={mediaChoice=false}){Text("Cancel")}})
     if(myMediaOpen)ChatLibraryPicker(vm=vm,dismiss={myMediaOpen=false},quickie=myMediaQuickie,select={photoId->myMediaOpen=false;vm.runTask{ApiClient.request("conversations/$id/${if(myMediaQuickie)"library-quickie" else "library-images"}",HttpMethod.Post,obj("photoId" to photoId));load()}})
@@ -946,6 +968,7 @@ private fun replySnippet(m:JsonObject):String = when {
     m.bool("viewOnce") -> "Quickie 😈"
     m.str("kind").uppercase() in setOf("IMAGE","GIF") -> "Photo"
     m.str("kind").uppercase()=="VIDEO" -> "Video"
+    m.str("kind").uppercase()=="VOICE" -> "Voice note"
     m.str("body").startsWith("LOCATION:") -> "Shared location"
     else -> m.str("body").take(120)
 }
@@ -1009,6 +1032,7 @@ private fun replySnippet(m:JsonObject):String = when {
                         }
                     }
                 }
+                kind=="VOICE" -> VoiceNotePlayer(body)
                 kind=="GALLERY"||body.startsWith("GALLERY_SHARE:") -> Column(Modifier.clickable{body.substringAfter("GALLERY_SHARE:").takeIf{it.isNotBlank()}?.let(openGallery)}){
                     Text("Vault shared",color=Color.White,fontWeight=FontWeight.SemiBold)
                     Text("Tap to open",color=Lavender,style=MaterialTheme.typography.labelSmall)
@@ -1185,13 +1209,14 @@ private fun replySnippet(m:JsonObject):String = when {
 
 private fun photosImageUrl(gallery:JsonObject,index:Int):String?=gallery.array("photos").getOrNull(index)?.jsonObject?.strOrNull("url")
 
-@Composable private fun AttachmentSheet(dismiss:()->Unit,vm:AppViewModel,send:(String)->Unit,camera:()->Unit,photo:()->Unit,myMedia:()->Unit,privateGallery:()->Unit,quickie:()->Unit){
+@Composable private fun AttachmentSheet(dismiss:()->Unit,vm:AppViewModel,send:(String)->Unit,camera:()->Unit,photo:()->Unit,myMedia:()->Unit,privateGallery:()->Unit,quickie:()->Unit,voiceNote:()->Unit){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     fun shareLocation(){scope.launch{runCatching{currentLocation(context)}.onSuccess{send("LOCATION:${it.first},${it.second}");dismiss()}.onFailure{vm.error.value=it.message?:"Location could not be shared."}}}
     val request=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){result->if(result.values.any{it})shareLocation()else vm.error.value="Location permission is required to share your location."}
     ModalBottomSheet(onDismissRequest=dismiss,containerColor=Panel){Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text("Share",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+        ListItem(headlineContent={Text("Voice note")},supportingContent={Text("Record up to 2 minutes")},leadingContent={Icon(Icons.Default.Mic,null)},modifier=Modifier.clickable(onClick=voiceNote))
         ListItem(headlineContent={Text("Quickie 😈")},supportingContent={Text("One look. Then it\u0027s gone.")},leadingContent={Icon(Icons.Default.LocalFireDepartment,null)},modifier=Modifier.clickable(onClick=quickie))
         ListItem(headlineContent={Text("Photo or Video")},leadingContent={Icon(Icons.Default.PhotoLibrary,null)},modifier=Modifier.clickable(onClick=photo))
         ListItem(headlineContent={Text("Camera Photo or Video")},leadingContent={Icon(Icons.Default.PhotoCamera,null)},modifier=Modifier.clickable(onClick=camera))
@@ -1201,24 +1226,149 @@ private fun photosImageUrl(gallery:JsonObject,index:Int):String?=gallery.array("
         Spacer(Modifier.height(14.dp))
     }}
 }
-private suspend fun uploadFileFromUri(context:Context,uri:Uri,path:String,field:String="image",fields:Map<String,String> = emptyMap()):JsonElement{
+
+private const val voiceNoteMaxDurationMs=120_000
+private const val voiceNoteMaxBytes=10L*1024*1024
+
+@Composable private fun VoiceNoteComposerDialog(dismiss:()->Unit,send:suspend(File)->Unit){
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var recorder by remember{mutableStateOf<MediaRecorder?>(null)}
+    var outputFile by remember{mutableStateOf<File?>(null)}
+    var recorded by remember{mutableStateOf(false)}
+    var recording by remember{mutableStateOf(false)}
+    var sending by remember{mutableStateOf(false)}
+    var elapsed by remember{mutableLongStateOf(0L)}
+    var startedAt by remember{mutableLongStateOf(0L)}
+    var error by remember{mutableStateOf<String?>(null)}
+
+    fun finishRecording(autoStopped:Boolean=false){
+        val active=recorder?:return
+        recorder=null
+        val stopped=runCatching{active.stop()}.isSuccess||autoStopped
+        runCatching{active.reset()};runCatching{active.release()}
+        recording=false
+        elapsed=(System.currentTimeMillis()-startedAt).coerceAtMost(voiceNoteMaxDurationMs.toLong())
+        val file=outputFile
+        if(stopped&&file?.exists()==true&&file.length()>0&&file.length()<=voiceNoteMaxBytes){recorded=true;error=null}
+        else{file?.delete();outputFile=null;recorded=false;error="The voice note could not be saved. Please try again."}
+    }
+    fun beginRecording(){
+        if(recording||sending)return
+        val file=File(context.cacheDir,"voice-note-${System.currentTimeMillis()}.m4a")
+        try{
+            val active=MediaRecorder()
+            active.setAudioSource(MediaRecorder.AudioSource.MIC)
+            active.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            active.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            active.setAudioChannels(1)
+            active.setAudioSamplingRate(44_100)
+            active.setAudioEncodingBitRate(64_000)
+            active.setOutputFile(file.absolutePath)
+            active.setMaxDuration(voiceNoteMaxDurationMs)
+            active.setMaxFileSize(voiceNoteMaxBytes)
+            active.setOnInfoListener{_,what,_->if(what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED||what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED)finishRecording(autoStopped=true)}
+            active.prepare();active.start()
+            recorder=active;outputFile=file;recorded=false;recording=true;startedAt=System.currentTimeMillis();elapsed=0L;error=null
+        }catch(e:Exception){file.delete();error=e.message?:"The microphone could not start."}
+    }
+    val microphonePermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)beginRecording()else error="Microphone access is required to record a voice note."}
+    fun startRecording(){
+        if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)beginRecording()
+        else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    fun cancel(){
+        recorder?.let{active->runCatching{active.stop()};runCatching{active.reset()};runCatching{active.release()}}
+        recorder=null;recording=false;outputFile?.delete();outputFile=null;dismiss()
+    }
+    LaunchedEffect(recording){while(recording){elapsed=(System.currentTimeMillis()-startedAt).coerceAtMost(voiceNoteMaxDurationMs.toLong());delay(200)}}
+    AlertDialog(onDismissRequest={if(!sending)cancel()},title={Text("Voice note")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Text(if(recording)"Recording · ${formatVoiceDuration(elapsed)} / 2:00" else if(recorded)"Review your recording before sending." else "Record an audio message up to 2 minutes.",color=Muted)
+        if(recording)LinearProgressIndicator(progress={elapsed.toFloat()/voiceNoteMaxDurationMs},modifier=Modifier.fillMaxWidth(),color=Color(0xFFD95BFF))
+        if(recorded)outputFile?.let{VoiceNotePlayer(it.absolutePath,localFile=true)}
+        if(error!=null)Text(error!!,color=Color(0xFFFF6677),style=MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+            if(recording)OutlinedButton(onClick={finishRecording()}){Icon(Icons.Default.Stop,null);Text(" Stop")}
+            else if(!recorded)ElectricButton(onClick={startRecording()}){Icon(Icons.Default.Mic,null);Text(" Record")}
+            else TextButton(onClick={outputFile?.delete();outputFile=null;recorded=false;elapsed=0L;error=null;startRecording()}){Text("Record again")}
+        }
+    }},dismissButton={TextButton(onClick={cancel()},enabled=!sending){Text("Cancel")}},confirmButton={ElectricButton(onClick={
+        val file=outputFile
+        if(file!=null&&recorded&&!sending){sending=true;scope.launch{try{send(file);file.delete();outputFile=null;dismiss()}catch(e:Exception){error=e.message?:"Voice note could not be sent."}finally{sending=false}}}
+    },enabled=recorded&&!sending&&outputFile!=null){Text(if(sending)"Sending…"else"Send voice note")}})
+}
+
+@Composable private fun VoiceNotePlayer(source:String,localFile:Boolean=false){
+    val context=LocalContext.current
+    var player by remember(source,localFile){mutableStateOf<MediaPlayer?>(null)}
+    var preparing by remember(source,localFile){mutableStateOf(false)}
+    var playing by remember(source,localFile){mutableStateOf(false)}
+    var progress by remember(source,localFile){mutableFloatStateOf(0f)}
+    var duration by remember(source,localFile){mutableIntStateOf(0)}
+    var error by remember(source,localFile){mutableStateOf<String?>(null)}
+    fun play(){
+        val current=player
+        if(current!=null){runCatching{current.start()}.onSuccess{playing=true;error=null}.onFailure{error="Audio playback failed."};return}
+        val created=MediaPlayer()
+        try{
+            created.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            created.setOnPreparedListener{prepared->duration=prepared.duration.coerceAtLeast(0);preparing=false;playing=true;prepared.start()}
+            created.setOnCompletionListener{playing=false;progress=1f}
+            created.setOnErrorListener{_,_,_->preparing=false;playing=false;error="This voice note could not be played.";true}
+            if(localFile)created.setDataSource(source)else{
+                val headers=mutableMapOf("X-AFTRHRS-Client" to "AFTRHRS-Native-Android/1.0")
+                Network.cookieHeader().takeIf{it.isNotBlank()}?.let{headers["Cookie"]=it}
+                created.setDataSource(context,Uri.parse(ApiClient.mediaUrl(source)),headers)
+            }
+            player=created;preparing=true;created.prepareAsync()
+        }catch(e:Exception){runCatching{created.release()};preparing=false;error=e.message?:"This voice note could not be played."}
+    }
+    LaunchedEffect(playing,player){while(playing){val active=player;if(active!=null&&duration>0)progress=(active.currentPosition.toFloat()/duration).coerceIn(0f,1f);delay(200)}}
+    DisposableEffect(player){onDispose{player?.release()}}
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        IconButton(onClick={if(preparing)return@IconButton;val active=player;if(active?.isPlaying==true){active.pause();playing=false}else play()}){if(preparing)CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)else Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,if(playing)"Pause voice note"else"Play voice note",tint=Lavender)}
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Text(if(error!=null)error!! else "Voice note",color=Color.White,style=MaterialTheme.typography.bodyMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+            LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth(),color=Color(0xFFD95BFF))
+        }
+        if(duration>0)Text(formatVoiceDuration((duration*(if(playing)1f-progress else 1f)).toLong()),color=Muted,style=MaterialTheme.typography.labelSmall)
+    }
+}
+
+private fun formatVoiceDuration(milliseconds:Long):String{val seconds=(milliseconds.coerceAtLeast(0L)/1000).toInt();return "${seconds/60}:${(seconds%60).toString().padStart(2,'0')}"}
+
+private fun selectedMediaType(context:Context,uri:Uri):String{
     val mime=context.contentResolver.getType(uri)?.lowercase()?.substringBefore(";").orEmpty()
-    val extension=android.webkit.MimeTypeMap.getFileExtensionFromUrl(uri.toString()).lowercase()
-    val type=when {
+    val displayName=runCatching {
+        context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { cursor ->
+            if(cursor.moveToFirst()) cursor.getString(0).orEmpty() else ""
+        }.orEmpty()
+    }.getOrDefault("")
+    val extension=(displayName.substringAfterLast('.',"").ifBlank {
+        android.webkit.MimeTypeMap.getFileExtensionFromUrl(uri.toString())
+    }).lowercase()
+    return when {
         mime in setOf("video/mp4","video/quicktime","video/webm") -> mime
         mime in setOf("image/jpeg","image/jpg","image/png","image/webp") -> mime
-        mime=="application/octet-stream" || mime.isBlank() -> when(extension){
+        mime.startsWith("video/") -> ""
+        mime.startsWith("image/") -> ""
+        else -> when(extension){
             "mp4"->"video/mp4";"mov"->"video/quicktime";"webm"->"video/webm"
             "jpg","jpeg"->"image/jpeg";"png"->"image/png";"webp"->"image/webp"
             else->""
         }
-        else -> ""
     }
+}
+
+private fun mediaExtension(type:String):String=when(type){
+    "video/mp4"->"mp4";"video/quicktime"->"mov";"video/webm"->"webm"
+    "image/png"->"png";"image/webp"->"webp";else->"jpg"
+}
+
+private suspend fun uploadFileFromUri(context:Context,uri:Uri,path:String,field:String="image",fields:Map<String,String> = emptyMap()):JsonElement{
+    val type=selectedMediaType(context,uri)
     if(type.isBlank()) error("This media format is not supported. Choose a JPEG, PNG, WebP, MP4, MOV or WebM file.")
-    val ext=when(type) {
-        "video/mp4"->"mp4";"video/quicktime"->"mov";"video/webm"->"webm"
-        "image/png"->"png";"image/webp"->"webp";else->"jpg"
-    }
+    val ext=mediaExtension(type)
     val file=File.createTempFile("aftrhrs-upload-","."+ext,context.cacheDir)
     try {
         context.contentResolver.openInputStream(uri)?.use { input ->
@@ -1233,12 +1383,10 @@ private suspend fun uploadFileFromUri(context:Context,uri:Uri,path:String,field:
     } finally { file.delete() }
 }
 private suspend fun saveAndSendUri(context:Context,uri:Uri,conversationId:String){
-    val mime=context.contentResolver.getType(uri)?.lowercase()?.substringBefore(";").orEmpty()
+    val mime=selectedMediaType(context,uri)
+    if(mime.isBlank())error("This media format is not supported. Choose a JPEG, PNG, WebP, MP4, MOV or WebM file.")
     val video=mime.startsWith("video/")
-    val ext=when(mime){
-        "video/mp4"->"mp4";"video/quicktime"->"mov";"video/webm"->"webm"
-        "image/png"->"png";"image/webp"->"webp";else->if(video)"mp4" else "jpg"
-    }
+    val ext=mediaExtension(mime)
     val file=File.createTempFile("chat-library-upload-","."+ext,context.cacheDir)
     try{
         context.contentResolver.openInputStream(uri)?.use{input->file.outputStream().use{input.copyTo(it)}}?:error("Unable to read selected media.")
@@ -1325,6 +1473,7 @@ private val groupBubblePalette = listOf(
     var groupUploadQuickie by remember{mutableStateOf(false)}
     var confirmLeave by remember{mutableStateOf(false)}
     var leaving by remember{mutableStateOf(false)}
+    val deleteGroupInstead = groupMembers.mapNotNull{it.jsonObject.strOrNull("id")}.distinct().let{it.size==1&&it[0]==me}
     val listState=rememberLazyListState()
     suspend fun load(){messages=ApiClient.request("group-chats/$id/messages").jsonArray;val unread=messages.map{it.jsonObject}.filter{it.str("senderId")!=me}.map{it.str("id")}.filter{it.isNotBlank()};if(unread.isNotEmpty())runCatching{ApiClient.request("group-chats/$id/read",HttpMethod.Post,buildJsonObject{put("messageIds",buildJsonArray{unread.forEach{add(it)}})})}}
     val groupMediaPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
@@ -1375,7 +1524,7 @@ private val groupBubblePalette = listOf(
                 IconButton({showGroupMenu=true}){Icon(Icons.Default.Groups,"Group options",tint=Lavender)}
                 DropdownMenu(expanded=showGroupMenu,onDismissRequest={showGroupMenu=false}){
                     if(g.str("status")=="ACCEPTED")DropdownMenuItem(text={Text("Edit group name and photo")},onClick={showGroupMenu=false;proposedTitle=groupTitle;editingGroup=true})
-                    DropdownMenuItem(text={Text("Leave group",color=Color(0xFFFF777E))},onClick={showGroupMenu=false;confirmLeave=true})
+                    DropdownMenuItem(text={Text(if(deleteGroupInstead)"Delete group" else "Leave group",color=Color(0xFFFF777E))},onClick={showGroupMenu=false;confirmLeave=true})
                 }
             }
         }
@@ -1516,7 +1665,17 @@ private val groupBubblePalette = listOf(
             }
         }
     }
-    if(confirmLeave)AlertDialog(onDismissRequest={if(!leaving)confirmLeave=false},title={Text("Leave group?")},text={Text("You will leave this group chat and stop receiving its messages.")},dismissButton={TextButton({confirmLeave=false},enabled=!leaving){Text("Cancel")}},confirmButton={TextButton({if(!leaving){leaving=true;vm.runTask{try{ApiClient.request("group-chats/$id/leave",HttpMethod.Post);confirmLeave=false;back()}finally{leaving=false}}}},enabled=!leaving){Text(if(leaving)"Leaving..." else "Leave group",color=Color(0xFFFF777E))}})
+    if(confirmLeave)AlertDialog(
+        onDismissRequest={if(!leaving)confirmLeave=false},
+        title={Text(if(deleteGroupInstead)"Delete group?" else "Leave group?")},
+        text={Text(if(deleteGroupInstead)"You are the only remaining member. Deleting this group permanently removes its messages and shared media." else "You will leave this group chat and stop receiving its messages.")},
+        dismissButton={TextButton({confirmLeave=false},enabled=!leaving){Text("Cancel")}},
+        confirmButton={TextButton({if(!leaving){leaving=true;vm.runTask{try{
+            if(deleteGroupInstead)ApiClient.request("group-chats/$id",HttpMethod.Delete)
+            else ApiClient.request("group-chats/$id/leave",HttpMethod.Post)
+            confirmLeave=false;back()
+        }finally{leaving=false}}}},enabled=!leaving){Text(if(leaving){if(deleteGroupInstead)"Deleting..." else "Leaving..."}else{if(deleteGroupInstead)"Delete group" else "Leave group"},color=Color(0xFFFF777E))}}
+    )
     openedGallery?.let{SharedGalleryViewer(it,vm){openedGallery=null}}
     openedGroupMedia?.let{media->QuickieViewer(media,{openedGroupMedia=null},quickie=openedGroupQuickie)}
     if(groupAttachments)AlertDialog(onDismissRequest={groupAttachments=false},title={Text("Share with group")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -1705,7 +1864,7 @@ private val groupBubblePalette = listOf(
 }
 
 
-@Composable fun MeScreen(vm:AppViewModel,lockEnabled:Boolean,setLock:(Boolean)->Unit,openPremium:()->Unit){val context=LocalContext.current;fun openLegal(url:String){runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }.onFailure{vm.error.value="Unable to open this page."}};val u=vm.user.value;val profile=u?.objectOrNull("profile");val isAdmin=u?.str("role") in setOf("ADMIN","SUPER_ADMIN");val canCustomizeIcon=vm.entitlements.value?.bool("customAppIcons") == true;val identityVerified=u?.str("verification")?.equals("APPROVED",ignoreCase=true)==true;var editor by remember{mutableStateOf(false)};var galleries by remember{mutableStateOf(false)};var partners by remember{mutableStateOf(false)};var appIcons by remember{mutableStateOf(false)};var privacy by remember{mutableStateOf(false)};var profileViews by remember{mutableStateOf(false)};var adminPanel by remember{mutableStateOf(false)};var identityBadge by remember{mutableStateOf(false)};var deletePrompt by remember{mutableStateOf(false)};var deletingAccount by remember{mutableStateOf(false)};var deleteConfirmation by remember{mutableStateOf("")};var selectedProfile by remember{mutableStateOf<String?>(null)};selectedProfile?.let{ProfileScreen(vm,it){selectedProfile=null};return};if(editor){ProfileEditor(vm,{ editor=false; openPremium() }){editor=false};return};if(identityBadge){OptionalIdentityVerificationScreen(vm){identityBadge=false};return};if(profileViews){ProfileViewsScreen(vm,{profileViews=false}){id->profileViews=false;selectedProfile=id};return};if(adminPanel&&isAdmin){AdminReviewScreen(vm){adminPanel=false};return};if(galleries){SharedGalleries(vm){galleries=false};return};if(partners){LinkedPartners(vm,{partners=false}){id->partners=false;selectedProfile=id};return};if(appIcons){AppIconPicker(canCustomizeIcon){appIcons=false};return};if(privacy){PrivacySettings(vm){privacy=false};return};Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){Header("Me","Your profile and privacy");Column(Modifier.padding(horizontal=18.dp).glassCard()){Row(verticalAlignment=Alignment.CenterVertically){Avatar(u?.array("photos")?.firstOrNull()?.let{it as? JsonObject}?.strOrNull("url"),Modifier.size(82.dp));Spacer(Modifier.width(14.dp));Column{Text(profile?.str("displayName")?.takeIf{it.isNotBlank()}?:"AFTRHRS member",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=Color.White);Text(u?.str("email").orEmpty(),color=Muted);Text(u?.str("verification").orEmpty(),color=Lavender)}}};SettingsItem(Icons.Default.Edit,"Edit profile","Photos, bio, identity and interests"){editor=true};if(!identityVerified)SettingsItem(Icons.Default.VerifiedUser,"Optional ID verification","Submit ID photos to request the verified badge"){identityBadge=true};SettingsItem(Icons.Default.Visibility,"Profile views",if(u?.str("subscription")=="PREMIUM")"See visitors from the last 7 days"else"See your 4 most recent visitors"){profileViews=true};if(isAdmin)SettingsItem(Icons.Default.AdminPanelSettings,"Admin reviews","Approve or reject photos and identity submissions"){adminPanel=true};SettingsItem(Icons.Default.Collections,"My Vaults","Manage your photo vaults and shared access"){galleries=true};SettingsItem(Icons.Default.Lock,"App Lock",if(lockEnabled)"On" else"Off"){setLock(!lockEnabled)};SettingsItem(Icons.Default.Apps,"Discreet app icon",if(canCustomizeIcon)"Choose your home-screen icon"else"Premium feature"){appIcons=true};SettingsItem(Icons.Default.Link,"Linked partners","Invite, confirm and manage partners"){partners=true};SettingsItem(Icons.Default.PrivacyTip,"Privacy & safety","Visibility, requests, receipts and discovery"){privacy=true};SettingsItem(Icons.Default.Description,"Privacy Policy","aftrhrs.co.za/privacy"){openLegal("https://aftrhrs.co.za/privacy")};SettingsItem(Icons.Default.Description,"End User Licence Agreement","aftrhrs.co.za/eula"){openLegal("https://aftrhrs.co.za/eula")};SettingsItem(Icons.Default.DeleteForever,"Delete account","Permanently close your AFTRHRS account"){deletePrompt=true};SettingsItem(Icons.Default.Logout,"Sign out",null){vm.logout()};Spacer(Modifier.height(24.dp))};if(deletePrompt)AlertDialog(
+@Composable fun MeScreen(vm:AppViewModel,lockEnabled:Boolean,setLock:(Boolean)->Unit,openPremium:()->Unit){val context=LocalContext.current;fun openLegal(url:String){runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }.onFailure{vm.error.value="Unable to open this page."}};val u=vm.user.value;val profile=u?.objectOrNull("profile");fun contactSupport(){val username=profile?.str("displayName")?.takeIf{it.isNotBlank()}?:"Not available";val packageInfo=context.packageManager.getPackageInfo(context.packageName,0);val appVersion=packageInfo.versionName?:"Unknown";val appBuild=packageInfo.longVersionCode.toString();val body="Hi AFTRHRS Support,\n\nComments:\n\n\n--- Device information ---\nUsername: $username\nDevice type: ${Build.MANUFACTURER} ${Build.MODEL}\nApp version: $appVersion ($appBuild)";val intent=Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:support@aftrhrs.co.za")).putExtra(Intent.EXTRA_SUBJECT,"AFTRHRS app support").putExtra(Intent.EXTRA_TEXT,body);runCatching{context.startActivity(intent)}.onFailure{vm.error.value="No email app is available to contact support."}};val isAdmin=u?.str("role") in setOf("ADMIN","SUPER_ADMIN");val canCustomizeIcon=vm.entitlements.value?.bool("customAppIcons") == true;val identityVerified=u?.str("verification")?.equals("APPROVED",ignoreCase=true)==true;val locationSharing=u?.objectOrNull("preference")?.bool("locationSharing")==true;var locationBusy by remember{mutableStateOf(false)};val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){grants->if(grants.values.any{it})vm.runTask{publishCurrentLocation(context);vm.refresh()}else vm.error.value="Location access is required to share your current area."};var ageAssurance by remember{mutableStateOf<JsonObject?>(null)};var ageAssuranceScreen by remember{mutableStateOf(false)};var ageCameraScreen by remember{mutableStateOf(false)};LaunchedEffect(Unit){runCatching{ApiClient.request("liveness/status").jsonObject["ageAssurance"]?.jsonObject}.onSuccess{ageAssurance=it}};var editor by remember{mutableStateOf(false)};var galleries by remember{mutableStateOf(false)};var partners by remember{mutableStateOf(false)};var appIcons by remember{mutableStateOf(false)};var privacy by remember{mutableStateOf(false)};var profileViews by remember{mutableStateOf(false)};var adminPanel by remember{mutableStateOf(false)};var identityBadge by remember{mutableStateOf(false)};var deletePrompt by remember{mutableStateOf(false)};var deletingAccount by remember{mutableStateOf(false)};var deleteConfirmation by remember{mutableStateOf("")};var selectedProfile by remember{mutableStateOf<String?>(null)};selectedProfile?.let{ProfileScreen(vm,it){selectedProfile=null};return};if(editor){ProfileEditor(vm,{ editor=false; openPremium() }){editor=false};return};if(identityBadge){OptionalIdentityVerificationScreen(vm){identityBadge=false};return};if(profileViews){ProfileViewsScreen(vm,{profileViews=false}){id->profileViews=false;selectedProfile=id};return};if(adminPanel&&isAdmin){AdminReviewScreen(vm){adminPanel=false};return};if(ageAssuranceScreen){AgeAssuranceScreen(vm,ageAssurance,{ageAssuranceScreen=false},{ageAssuranceScreen=false;ageCameraScreen=true}){ageAssuranceScreen=false;identityBadge=true};return};if(ageCameraScreen){LivenessGateScreen(vm,ageAssuranceOnly=true){ageCameraScreen=false;ageAssuranceScreen=true};return};if(galleries){SharedGalleries(vm){galleries=false};return};if(partners){LinkedPartners(vm,{partners=false}){id->partners=false;selectedProfile=id};return};if(appIcons){AppIconPicker(canCustomizeIcon){appIcons=false};return};if(privacy){PrivacySettings(vm){privacy=false};return};Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){Header("Me","Your profile and privacy");Column(Modifier.padding(horizontal=18.dp).glassCard()){Row(verticalAlignment=Alignment.CenterVertically){Avatar(u?.array("photos")?.firstOrNull()?.let{it as? JsonObject}?.strOrNull("url"),Modifier.size(82.dp));Spacer(Modifier.width(14.dp));Column{Text(profile?.str("displayName")?.takeIf{it.isNotBlank()}?:"AFTRHRS member",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=Color.White);Text(u?.str("email").orEmpty(),color=Muted);Text(u?.str("verification").orEmpty(),color=Lavender)}}};SettingsItem(Icons.Default.Edit,"Edit profile","Photos, bio, identity and interests"){editor=true};if(isAdmin)SettingsItem(Icons.Default.VerifiedUser,"Admin reviews","Approve or reject photos and identity submissions"){adminPanel=true};SettingsItem(if(locationSharing)Icons.Default.LocationOn else Icons.Default.LocationOff,if(locationSharing)"Location sharing is on" else "Share current area",if(locationSharing)"Live while AFTRHRS is open · tap to stop" else "Off · tap to enable"){if(!locationBusy){locationBusy=true;vm.runTask{try{if(locationSharing){ApiClient.request("location/disable",HttpMethod.Post);vm.refresh()}else if(ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED||ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED){publishCurrentLocation(context);vm.refresh()}else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION))}finally{locationBusy=false}}}};SettingsItem(Icons.Default.Security,"Privacy & safety","Visibility, requests, receipts and discovery"){privacy=true};if(!identityVerified)SettingsItem(Icons.Default.VerifiedUser,"Optional ID verification","Submit ID photos to request the verified badge"){identityBadge=true};SettingsItem(Icons.Default.Visibility,"Profile views",if(u?.str("subscription")=="PREMIUM")"See visitors from the last 7 days"else"See your 4 most recent visitors"){profileViews=true};SettingsItem(Icons.Default.Face,"App Lock",if(lockEnabled)"On" else"Off"){setLock(!lockEnabled)};SettingsItem(Icons.Default.Apps,"Discreet app icon",if(canCustomizeIcon)"Choose your home-screen icon"else"Premium feature"){appIcons=true};SettingsItem(Icons.Default.Link,"Linked partners","Invite, confirm and manage partners"){partners=true};SettingsItem(Icons.Default.Collections,"My Vaults","Manage your photo vaults and shared access"){galleries=true};if(ageAssurance!=null&&ageAssurance?.strOrNull("status")!="PASSED"&&(ageAssurance?.bool("enabled")==true||ageAssurance?.strOrNull("status")!="NOT_STARTED"))SettingsItem(Icons.Default.Badge,"Age assurance",when(ageAssurance?.strOrNull("status")){"PENDING"->"Your age check is processing";else->"Review age check status and next steps"}){ageAssuranceScreen=true};SettingsItem(Icons.Default.Email,"Contact support","Email the AFTRHRS support team"){contactSupport()};SettingsItem(Icons.Default.PanTool,"Privacy Policy","aftrhrs.co.za/privacy"){openLegal("https://aftrhrs.co.za/privacy")};SettingsItem(Icons.Default.Description,"End User Licence Agreement","aftrhrs.co.za/eula"){openLegal("https://aftrhrs.co.za/eula")};SettingsItem(Icons.Default.PersonOff,"Delete account","Permanently close your AFTRHRS account"){deletePrompt=true};SettingsItem(Icons.Default.Logout,"Sign out",null){vm.logout()};Spacer(Modifier.height(24.dp))};if(deletePrompt)AlertDialog(
     onDismissRequest={if(!deletingAccount)deletePrompt=false},
     title={Text("Delete your AFTRHRS account?")},
     text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -1729,6 +1888,32 @@ private val groupBubblePalette = listOf(
 )}
 
 private fun profileViewTime(value:String?):String?=value?.let{runCatching{DateUtils.getRelativeTimeSpanString(Instant.parse(it).toEpochMilli(),System.currentTimeMillis(),DateUtils.MINUTE_IN_MILLIS).toString()}.getOrNull()}
+
+@Composable private fun AgeAssuranceScreen(vm:AppViewModel,initial:JsonObject?,dismiss:()->Unit,startAgeCheck:()->Unit,submitId:()->Unit){
+    var status by remember{mutableStateOf(initial)}
+    var loading by remember{mutableStateOf(false)}
+    var error by remember{mutableStateOf<String?>(null)}
+    fun refresh(){vm.runTask{loading=true;error=null;try{status=ApiClient.request("liveness/status").jsonObject["ageAssurance"]?.jsonObject}catch(e:Exception){error=e.message?:"Age assurance status could not be loaded."}finally{loading=false}}}
+    LaunchedEffect(Unit){refresh()}
+    val ageStatus=status?.strOrNull("status")?:"NOT_STARTED"
+    val verification=vm.user.value?.strOrNull("verification")
+    val idReviewInProgress=verification in setOf("PENDING","REVIEW")
+    BackHandler(onBack=dismiss)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+        Header("Age assurance","Review your age-check status") { IconButton(dismiss){Icon(Icons.Default.ArrowBack,"Back")} }
+        Column(Modifier.fillMaxWidth().glassCard(),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text(when(ageStatus){"PASSED"->"Age check passed";"ADDITIONAL_VERIFICATION_REQUIRED"->"Complete an age check";"REVIEW_REQUIRED"->"Age check needs review";"PENDING"->"Age check processing";else->"Age assurance required"},style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=Color.White)
+            Text(when(ageStatus){"PASSED"->"Your age-assurance check is complete. Automated age estimation is probabilistic and does not verify your identity.";"ADDITIONAL_VERIFICATION_REQUIRED"->"The automated estimate needs additional review. This does not mean you are under 18. Submit your ID for staff review.";"REVIEW_REQUIRED"->"This result needs staff review. Submit your ID so the team can confirm you meet the 18+ requirement.";"PENDING"->"Your age check is still processing. Refresh its status or submit ID for staff review.";else->"Complete the available age-assurance step. AFTRHRS is for people aged 18 and over."},color=Muted)
+            Text("Automated age estimation is probabilistic; it does not prove your age. An approved ID review resolves age assurance and separately grants the Verified Badge.",color=Muted,style=MaterialTheme.typography.bodySmall)
+        }
+        if(status?.bool("enabled")==true&&ageStatus in setOf("NOT_STARTED","PENDING"))ElectricButton(startAgeCheck,Modifier.fillMaxWidth()){Text(if(ageStatus=="PENDING")"Resume age check"else"Start age check")}
+        if(ageStatus!="PASSED"&&!idReviewInProgress)ElectricButton(submitId,Modifier.fillMaxWidth()){Text("Submit ID for review")}
+        if(idReviewInProgress)Text("Your ID submission is already with the review team. Refresh this screen after the review is complete.",color=Muted)
+        OutlinedButton(onClick={refresh()},modifier=Modifier.fillMaxWidth(),enabled=!loading){if(loading)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp)else Icon(Icons.Default.Refresh,null);Spacer(Modifier.width(8.dp));Text(if(loading)"Refreshing…"else"Refresh status")}
+        error?.let{Text(it,color=Color(0xFFFF6677))}
+        if(status?.bool("required")==false)Text("This check is not currently blocking your account.",color=Muted,style=MaterialTheme.typography.bodySmall)
+    }
+}
 
 @Composable private fun ProfileViewsScreen(vm:AppViewModel,dismiss:()->Unit,openProfile:(String)->Unit){
     var response by remember{mutableStateOf<JsonObject?>(null)}
@@ -1960,7 +2145,7 @@ private val defaultProfileAvatars = listOf(
             confirmButton={TextButton({showAvatarPicker=false},enabled=!photoBusy){Text("Close")}}
         )
         EditorSection("Your profile"){OutlinedTextField(name,{name=it.take(40)},label={Text("Display name")},modifier=Modifier.fillMaxWidth());SelectField("Gender",gender,genderOptions,select={gender=it});MultiChoiceField("Looking for",intentionOptions,intentions,3){intentions=if(it in intentions)intentions-it else intentions+it};OutlinedTextField(bio,{bio=it.take(500)},label={Text("Bio")},minLines=4,modifier=Modifier.fillMaxWidth());PrivacyToggle("Visible in discovery",visible){visible=it}}
-        EditorSection("Bucket List · Premium") { if (user?.str("subscription") == "PREMIUM") BucketListEditorSection(openPremium) else { Text("Unlock your Bucket List with Premium.", color = Muted); OutlinedButton(onClick = openPremium) { Text("Explore Premium") } } }
+        EditorSection("Bucket List · Premium") { BucketListEditorSection(openPremium) }
         EditorSection("Identity"){SelectField("Identity",identity,listOf("","Gay","Bisexual","Straight"),select={identity=it});SelectField("Pronouns",pronouns,pronounOptions,select={pronouns=it});SelectField("Position",position,listOf("Prefer not to say","Top","Top / Vers","Vers","Bottom / Vers","Bottom","Side"),select={position=it});SelectField("Cut / Uncut",cut,listOf("Do not show","Cut","Uncut"),select={cut=it});SelectField("Body type",bodyType,listOf("Do not show","Toned","Average","Large","Muscular","Slim","Stocky"),select={bodyType=it});SelectField("Relationship",relationship,listOf("Do not show","Committed","Dating","Engaged","Exclusive","Married","Open Relationship","Partnered","Single"),select={relationship=it});SelectField("Catch me at",catchMeAt,listOf("","My place","Your place","Coffee shop","Public area","Other"),select={catchMeAt=it});SelectField("Explicit pictures",explicitPics,listOf("Never","Not at first","Yes Please"),select={explicitPics=it})}
         EditorSection("About you"){SelectField("Ethnicity",race,ethnicityOptions,select={race=it});SelectField("Body hair",bodyHair,bodyHairOptions,select={bodyHair=it});SelectField("Religion",religion,religionOptions,select={religion=it});MultiChoiceField("Tribes",tribeOptions,tribes,3){tribes=if(it in tribes)tribes-it else tribes+it};OutlinedTextField(interests,{interests=it},label={Text("Interests, comma separated · max 12")},modifier=Modifier.fillMaxWidth());OutlinedTextField(tags,{tags=it},label={Text("Tags, comma separated · max 10")},modifier=Modifier.fillMaxWidth());MultiChoiceField("Kinks",kinkOptions,kinks,3){kinks=if(it in kinks)kinks-it else kinks+it}}
         EditorSection("Physical & sexual health"){Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(height,{height=it.filter(Char::isDigit).take(3)},label={Text("Height cm")},modifier=Modifier.weight(1f));OutlinedTextField(weight,{weight=it.filter(Char::isDigit).take(3)},label={Text("Weight kg")},modifier=Modifier.weight(1f))};SelectField("HIV status",hivStatus,listOf("Do not show","Negative","Positive","Positive, Undetectable","Lets chat about it"),select={hivStatus=it});OutlinedTextField(hivDate,{hivDate=it.take(10)},label={Text("Last test date · YYYY-MM-DD")},modifier=Modifier.fillMaxWidth());SelectField("PrEP status",prep,listOf("","On PrEP","Not on PrEP"),select={prep=it})}
