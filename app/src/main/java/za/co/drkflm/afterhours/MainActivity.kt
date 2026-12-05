@@ -22,9 +22,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
+import za.co.aftrhrs.push.PushNotifications
 import za.co.aftrhrs.ui.*
 
 class MainActivity : FragmentActivity() {
+    companion object {
+        @Volatile var isForeground: Boolean = false
+            private set
+    }
+
     private var locked by mutableStateOf(false)
     private var lockEnabled by mutableStateOf(false)
     private var authenticating by mutableStateOf(false)
@@ -77,8 +83,8 @@ class MainActivity : FragmentActivity() {
         }
     }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);pushIntent=intent}
-    override fun onStop() { super.onStop(); if (lockEnabled && !isChangingConfigurations) locked = true }
-    override fun onStart() { super.onStart(); if (locked) authenticateUnlock() }
+    override fun onStop() { isForeground = false; super.onStop(); if (lockEnabled && !isChangingConfigurations) locked = true }
+    override fun onStart() { super.onStart(); isForeground = true; PushNotifications.clearDelivered(this); if (locked) authenticateUnlock() }
     private fun authenticateUnlock() = authenticate("Unlock AFTRHRS") { locked = false }
     private fun authenticate(reason: String, success: () -> Unit) {
         if (authenticating) return

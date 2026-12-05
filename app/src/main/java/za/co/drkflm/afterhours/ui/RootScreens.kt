@@ -59,22 +59,11 @@ import kotlin.coroutines.resume
 @Composable fun AftrhrsRoot(vm: AppViewModel, locked: Boolean, authenticating: Boolean, authError: String?, lockEnabled: Boolean, unlock: () -> Unit, setLock: (Boolean) -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
-    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        if (grants.values.any { it }) vm.runTask { publishCurrentLocation(context) }
-    }
-    var locationPrompted by remember { mutableStateOf(false) }
     val signedIn = vm.phase.value == SessionPhase.SignedIn
     val locationAllowed = signedIn && vm.canEnter && !locked
-    LaunchedEffect(locationAllowed) {
-        if (locationAllowed && !locationPrompted &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            locationPrompted = true
-            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
-        }
-    }
-    LaunchedEffect(lifecycleOwner, locationAllowed) {
-        if (locationAllowed) lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+    val locationSharing = vm.user.value?.get("preference")?.jsonObject?.get("locationSharing")?.jsonPrimitive?.booleanOrNull == true
+    LaunchedEffect(lifecycleOwner, locationAllowed, locationSharing) {
+        if (locationAllowed && locationSharing) lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 runCatching { publishCurrentLocation(context) }
                 delay(60_000)
@@ -85,7 +74,7 @@ import kotlin.coroutines.resume
     val presenceAllowed = vm.phase.value == SessionPhase.SignedIn && vm.canEnter && !locked
     DisposableEffect(lifecycleOwner, presenceAllowed) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START && presenceAllowed) { Presence.connect(); vm.runTask { vm.refresh() } }
+            if (event == Lifecycle.Event.ON_START && presenceAllowed) Presence.connect()
             if (event == Lifecycle.Event.ON_STOP) Presence.disconnect()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -405,7 +394,7 @@ private fun MainTabs(vm: AppViewModel, lockEnabled: Boolean, setLock: (Boolean) 
     }
 }
 
-private suspend fun publishCurrentLocation(context: android.content.Context) {
+internal suspend fun publishCurrentLocation(context: android.content.Context) {
     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     if (!fine && !coarse) return

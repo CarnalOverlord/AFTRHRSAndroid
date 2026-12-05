@@ -83,6 +83,11 @@ object ApiClient {
                 "mp4" -> "video/mp4"
                 "webm" -> "video/webm"
                 "mov" -> "video/quicktime"
+                "m4a" -> "audio/mp4"
+                "aac" -> "audio/aac"
+                "mp3" -> "audio/mpeg"
+                "ogg" -> "audio/ogg"
+                "wav" -> "audio/wav"
                 else -> "image/jpeg"
             }.toMediaType()
             val form = MultipartBody.Builder().setType(MultipartBody.FORM).apply {

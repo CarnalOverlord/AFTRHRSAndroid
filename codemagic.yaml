@@ -6,12 +6,18 @@ workflows:
     environment:
       groups:
         - firebase
+        - release_tracker
       android_signing:
         - aftrhrs-upload
       vars:
         PACKAGE_NAME: "za.co.aftrhrs"
       java: 17
     scripts:
+      - name: Report build started to release tracker
+        script: |
+          set +e
+          python3 scripts/report_release_tracker.py Running
+          exit 0
       - name: Restore Firebase configuration
         script: |
           set -eu
@@ -43,6 +49,14 @@ workflows:
           set -eu
           chmod +x ./gradlew
           ./gradlew :app:bundleRelease --stacktrace
+    publishing:
+      scripts:
+        - name: Report build result to release tracker
+          script: |
+            set +e
+            if [ "$CM_BUILD_STATUS" = "success" ]; then status=Succeeded; else status=Failed; fi
+            python3 scripts/report_release_tracker.py "$status"
+            exit 0
     artifacts:
       - app/build/outputs/bundle/release/*.aab
       - app/build/outputs/mapping/release/mapping.txt

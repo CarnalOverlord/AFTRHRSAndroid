@@ -26,6 +26,10 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 object PushNotifications {
+    fun clearDelivered(context: android.content.Context) {
+        NotificationManagerCompat.from(context).cancelAll()
+    }
+
     private suspend fun token(): String = suspendCancellableCoroutine { continuation ->
         FirebaseMessaging.getInstance().token
             .addOnSuccessListener { continuation.resume(it) }
@@ -65,6 +69,7 @@ class AftrhrsMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
+        if (MainActivity.isForeground) return
         val data = message.data
         val type = data["type"].orEmpty()
         val title = message.notification?.title ?: data["title"] ?: "AFTRHRS"
