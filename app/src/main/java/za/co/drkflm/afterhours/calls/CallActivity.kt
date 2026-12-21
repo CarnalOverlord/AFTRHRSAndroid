@@ -29,7 +29,7 @@ import za.co.aftrhrs.ui.AftrhrsTheme
 
 class CallActivity : FragmentActivity() {
     private var action by mutableStateOf<Intent?>(null)
-    private var visible by mutableStateOf(false)
+    private var callScreenVisible by mutableStateOf(false)
     private var videoAuthorized by mutableStateOf(false)
     private var error by mutableStateOf<String?>(null)
     private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -53,8 +53,8 @@ class CallActivity : FragmentActivity() {
         setContent { AftrhrsTheme { CallScreen() } }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); action = intent }
-    override fun onResume() { super.onResume(); visible = true }
-    override fun onPause() { visible = false; videoAuthorized = false; NativeCalls.setVideoAllowed(false); super.onPause() }
+    override fun onResume() { super.onResume(); callScreenVisible = true }
+    override fun onPause() { callScreenVisible = false; videoAuthorized = false; NativeCalls.setVideoAllowed(false); super.onPause() }
 
     @Composable private fun CallScreen() {
         val call = NativeCalls.current.value
@@ -91,7 +91,7 @@ class CallActivity : FragmentActivity() {
         }
         LaunchedEffect(call, busy) { if (call != null) seen = true else if (seen && !busy && NativeCalls.notice.value == null) finish() }
         val videoStage = call != null && call.invite.mode == CallMode.Video && call.stage in listOf(CallStage.Connecting, CallStage.Connected)
-        val showVideo = videoStage && visible && videoAuthorized && !locked()
+        val showVideo = videoStage && callScreenVisible && videoAuthorized && !locked()
         LaunchedEffect(showVideo, call?.invite?.id) {
             if (showVideo && allowed(Manifest.permission.CAMERA) && call != null) {
                 NativeCalls.setVideoAllowed(true)
