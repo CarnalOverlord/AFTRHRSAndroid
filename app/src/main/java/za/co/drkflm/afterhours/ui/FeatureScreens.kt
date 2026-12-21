@@ -100,6 +100,7 @@ private fun chatLink(body:String):String?=chatUrlPattern.find(body)?.value?.trim
     }
 }
 @Composable private fun Avatar(url:String?,modifier:Modifier=Modifier.size(62.dp)){ProtectedMediaImage(authenticatedImageModel(profilePhotoPath(url)),null,modifier.clip(CircleShape),contentScale=ContentScale.Crop)}
+@Composable private fun StatusRingAvatar(url:String?,hasStatus:Boolean){Box(Modifier.size(52.dp),contentAlignment=Alignment.Center){if(hasStatus)Box(Modifier.matchParentSize().border(2.dp,Color(0xFFB13CFF),CircleShape));Avatar(url,Modifier.fillMaxSize().padding(if(hasStatus)4.dp else 0.dp))}}
 
 private data class DiscoveryFilters(val online:Boolean=false,val minAge:String="18",val maxAge:String="99",val bodyType:String="",val minHeight:String="",val maxHeight:String="",val minWeight:String="",val maxWeight:String="",val relationshipStatus:String="",val race:String="",val bodyHair:String="",val religion:String="",val tribes:Set<String> = emptySet(),val circumcisionStatus:String="",val position:String="",val kinks:Set<String> = emptySet(),val lookingFor:String="",val interests:String="",val photo:String="all")
 private fun canonicalEthnicity(value:String):String=if(value.equals("European",ignoreCase=true))"Caucasian" else value
