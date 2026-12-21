@@ -10,6 +10,8 @@ class AftrhrsApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         Network.initialize(this)
+        za.co.aftrhrs.calls.NativeCalls.initialize(this)
+        za.co.aftrhrs.calls.CallNotifications.channels(this)
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
                 NotificationChannel("messages", "Messages", NotificationManager.IMPORTANCE_HIGH).apply { description = "New direct and group messages" },

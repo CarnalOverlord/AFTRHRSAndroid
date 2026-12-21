@@ -24,6 +24,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import za.co.aftrhrs.push.PushNotifications
+import za.co.aftrhrs.calls.NativeCalls
+import za.co.aftrhrs.data.str
+import za.co.aftrhrs.data.objectOrNull
 import za.co.aftrhrs.ui.*
 
 class MainActivity : FragmentActivity() {
@@ -56,8 +59,8 @@ class MainActivity : FragmentActivity() {
                 DisposableEffect(vm, lifecycleOwner, vm.phase.value) {
                     val observer = LifecycleEventObserver { _, event ->
                         when (event) {
-                            Lifecycle.Event.ON_START -> if (vm.phase.value == SessionPhase.SignedIn) vm.startEntitlementMonitoring()
-                            Lifecycle.Event.ON_STOP -> vm.stopEntitlementMonitoring()
+                            Lifecycle.Event.ON_START -> if (vm.phase.value == SessionPhase.SignedIn) { vm.startEntitlementMonitoring(); if (vm.canEnter) vm.user.value?.str("id")?.takeIf { it.isNotBlank() }?.let(NativeCalls::foreground) }
+                            Lifecycle.Event.ON_STOP -> { vm.stopEntitlementMonitoring(); NativeCalls.background() }
                             else -> Unit
                         }
                     }
@@ -70,6 +73,10 @@ class MainActivity : FragmentActivity() {
                         lifecycleOwner.lifecycle.removeObserver(observer)
                         vm.stopEntitlementMonitoring()
                     }
+                }
+                LaunchedEffect(vm.phase.value, vm.user.value?.str("id"), vm.canEnter, vm.entitlements.value, vm.user.value?.objectOrNull("preference")) {
+                    if (vm.phase.value == SessionPhase.SignedIn && vm.canEnter && isForeground) vm.user.value?.str("id")?.takeIf { it.isNotBlank() }?.let(NativeCalls::foreground)
+                    else if (vm.phase.value == SessionPhase.SignedOut) NativeCalls.logout()
                 }
                 val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
                 LaunchedEffect(vm.phase.value) {
