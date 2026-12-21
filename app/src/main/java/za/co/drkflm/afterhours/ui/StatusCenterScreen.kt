@@ -39,7 +39,7 @@ internal fun StatusCenterScreen(onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
 
     suspend fun load() {
-        val response = ApiClient.statusRequest("statuses").jsonObject
+        val response = ApiClient.statusRequest("").jsonObject
         mine = response["mine"]?.jsonArray.orEmpty().mapNotNull { e ->
             val o = e.jsonObject
             StatusRow(o["id"]?.jsonPrimitive?.content ?: return@mapNotNull null, "", o["text"]?.jsonPrimitive?.contentOrNull ?: "", o["expiresAt"]?.jsonPrimitive?.contentOrNull ?: "", o["viewCount"]?.jsonPrimitive?.intOrNull ?: 0, true)
@@ -48,7 +48,7 @@ internal fun StatusCenterScreen(onClose: () -> Unit) {
             val o = e.jsonObject
             StatusRow(o["id"]?.jsonPrimitive?.content ?: return@mapNotNull null, o["userId"]?.jsonPrimitive?.contentOrNull ?: "", o["text"]?.jsonPrimitive?.contentOrNull ?: "", o["expiresAt"]?.jsonPrimitive?.contentOrNull ?: "", 0, false)
         }
-        val privacy = ApiClient.request("statuses/privacy").jsonObject
+        val privacy = ApiClient.statusRequest("privacy").jsonObject
         liked = privacy["liked"]?.jsonPrimitive?.booleanOrNull ?: true
         matches = privacy["matches"]?.jsonPrimitive?.booleanOrNull ?: true
         chats = privacy["conversations"]?.jsonPrimitive?.booleanOrNull ?: true
@@ -66,7 +66,7 @@ internal fun StatusCenterScreen(onClose: () -> Unit) {
         Button(enabled = text.isNotBlank() && !busy, onClick = {
             busy = true
             scope.launch {
-                runCatching { ApiClient.request("statuses", HttpMethod.Post, obj("kind" to "TEXT", "text" to text.trim())); text = ""; load() }
+                runCatching { ApiClient.statusRequest("", HttpMethod.Post, obj("kind" to "TEXT", "text" to text.trim())); text = ""; load() }
                     .onFailure { error = it.message }
                 busy = false
             }
@@ -77,7 +77,7 @@ internal fun StatusCenterScreen(onClose: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(pair.second, onCheckedChange = { value ->
                     when (index) { 0 -> liked = value; 1 -> matches = value; else -> chats = value }
-                    scope.launch { runCatching { ApiClient.request("statuses/privacy", HttpMethod.Put, obj("liked" to liked, "matches" to matches, "conversations" to chats)) }.onFailure { error = it.message } }
+                    scope.launch { runCatching { ApiClient.statusRequest("privacy", HttpMethod.Put, obj("liked" to liked, "matches" to matches, "conversations" to chats)) }.onFailure { error = it.message } }
                 })
                 Text(pair.first, color = Color.White)
             }
@@ -87,13 +87,13 @@ internal fun StatusCenterScreen(onClose: () -> Unit) {
             if (mine.isNotEmpty()) item { Text("Your statuses", color = Color.White, style = MaterialTheme.typography.titleMedium) }
             items(mine, key = { it.id }) { status ->
                 StatusCard(status, onClick = { selected = status }, onDelete = {
-                    scope.launch { runCatching { ApiClient.request("statuses/${status.id}/status", HttpMethod.Delete); load() }.onFailure { error = it.message } }
+                    scope.launch { runCatching { ApiClient.statusRequest("${status.id}/status", HttpMethod.Delete); load() }.onFailure { error = it.message } }
                 })
             }
             if (others.isNotEmpty()) item { Text("Recent statuses", color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp)) }
             items(others, key = { it.id }) { status -> StatusCard(status, onClick = {
                 selected = status
-                scope.launch { runCatching { ApiClient.request("statuses/${status.id}/view", HttpMethod.Post, obj()) } }
+                scope.launch { runCatching { ApiClient.statusRequest("${status.id}/view", HttpMethod.Post, buildJsonObject {}) } }
             }, onDelete = null) }
         }
     }
@@ -103,7 +103,7 @@ internal fun StatusCenterScreen(onClose: () -> Unit) {
                 Text(status.text.ifBlank { "Media status" })
                 Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     statusReactions.forEach { emoji -> Text(emoji, modifier = Modifier.clickable {
-                        scope.launch { runCatching { ApiClient.request("statuses/${status.id}/reaction", HttpMethod.Post, obj("emoji" to emoji)) }; selected = null }
+                        scope.launch { runCatching { ApiClient.statusRequest("${status.id}/reaction", HttpMethod.Post, obj("emoji" to emoji)) }; selected = null }
                     }.padding(6.dp)) }
                 }
             }

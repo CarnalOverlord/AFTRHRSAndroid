@@ -42,7 +42,12 @@ object ApiClient {
             this.method = method
             if (body != null) { contentType(ContentType.Application.Json); setBody(body) }
         }
-        return unwrap(response.status.value, response.body<String>(), response.headers["Retry-After"]?.toLongOrNull())
+        val raw = response.body<String>()
+        if (response.status.value !in 200..299) {
+            val message = runCatching { json.parseToJsonElement(raw).jsonObject["error"]?.jsonPrimitive?.contentOrNull }.getOrNull() ?: "Status request failed."
+            throw ApiException(message, status = response.status.value)
+        }
+        return json.parseToJsonElement(raw)
     }
 
     suspend fun statusRequest(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement {
