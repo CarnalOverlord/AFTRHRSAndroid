@@ -35,18 +35,6 @@ private val statusReactions = listOf("👍", "❤️", "🔥", "🤮", "👎")
 internal fun StatusCenterScreen(onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) scope.launch {
-            runCatching {
-                val mime = context.contentResolver.getType(uri).orEmpty()
-                val ext = if (mime.startsWith("video/")) "mp4" else "jpg"
-                val temp = File.createTempFile("aftrhrs-status-", ".$ext", context.cacheDir)
-                context.contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { output -> input.copyTo(output) } } ?: error("Unable to read selected media")
-                ApiClient.uploadStatus(temp, text.trim())
-                text = ""; load(); temp.delete()
-            }.onFailure { error = it.message }
-        }
-    }
     var mine by remember { mutableStateOf(listOf<StatusRow>()) }
     var others by remember { mutableStateOf(listOf<StatusRow>()) }
     var text by remember { mutableStateOf("") }
@@ -71,6 +59,18 @@ internal fun StatusCenterScreen(onClose: () -> Unit) {
         liked = privacy["liked"]?.jsonPrimitive?.booleanOrNull ?: true
         matches = privacy["matches"]?.jsonPrimitive?.booleanOrNull ?: true
         chats = privacy["conversations"]?.jsonPrimitive?.booleanOrNull ?: true
+    }
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val mime = context.contentResolver.getType(uri).orEmpty()
+                val ext = if (mime.startsWith("video/")) "mp4" else "jpg"
+                val temp = File.createTempFile("aftrhrs-status-", ".$ext", context.cacheDir)
+                context.contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { output -> input.copyTo(output) } } ?: error("Unable to read selected media")
+                ApiClient.uploadStatus(temp, text.trim())
+                text = ""; load(); temp.delete()
+            }.onFailure { error = it.message }
+        }
     }
     LaunchedEffect(Unit) { runCatching { load() }.onFailure { error = it.message } }
 
