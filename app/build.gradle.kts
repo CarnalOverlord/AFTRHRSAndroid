@@ -86,6 +86,8 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
     implementation("com.google.firebase:firebase-messaging")
     implementation("io.socket:socket.io-client:2.1.1")
+    implementation("io.github.webrtc-sdk:android-prefixed:150.7871.10")
+    testImplementation("org.json:json:20240303")
     implementation("io.ktor:ktor-client-core:3.2.3")
     implementation("io.ktor:ktor-client-okhttp:3.2.3")
     implementation("io.ktor:ktor-client-content-negotiation:3.2.3")

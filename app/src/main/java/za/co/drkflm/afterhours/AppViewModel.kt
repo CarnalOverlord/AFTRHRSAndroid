@@ -95,6 +95,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun invalidateSession() {
+        za.co.aftrhrs.calls.NativeCalls.logout()
         if (phase.value != SessionPhase.SignedIn && user.value == null) return
         sessionGeneration++
         stopEntitlementMonitoring()
@@ -136,6 +137,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ApiClient.request("auth/register", HttpMethod.Post, obj("email" to email, "password" to password, "displayName" to name, "dateOfBirth" to birthDate, "consent" to consent)); refresh(); phase.value = SessionPhase.SignedIn; reportPlatformVisit(); runCatching { PushNotifications.register() }
     }
     fun logout() = viewModelScope.launch {
+        za.co.aftrhrs.calls.NativeCalls.logout()
         stopEntitlementMonitoring()
         Presence.disconnect()
         sessionGeneration++
