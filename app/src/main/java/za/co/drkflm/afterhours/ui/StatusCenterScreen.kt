@@ -36,7 +36,7 @@ private data class StatusRow(val id: String, val owner: String, val text: String
 private val statusReactions = listOf("👍", "❤️", "🔥", "🤮", "👎")
 
 @Composable
-internal fun StatusCenterScreen(onClose: () -> Unit) {
+internal fun StatusCenterScreen(initialOwnerId: String? = null, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var mine by remember { mutableStateOf(listOf<StatusRow>()) }
@@ -78,7 +78,17 @@ internal fun StatusCenterScreen(onClose: () -> Unit) {
             }.onFailure { error = it.message }
         }
     }
-    LaunchedEffect(Unit) { runCatching { load() }.onFailure { error = it.message } }
+    LaunchedEffect(initialOwnerId) {
+        runCatching {
+            load()
+            if (initialOwnerId != null) {
+                viewerStatuses = others.filter { it.owner == initialOwnerId }
+                viewerIndex = 0
+                selected = viewerStatuses.firstOrNull()
+                viewerStatuses.firstOrNull()?.let { ApiClient.statusRequest("${it.id}/view", HttpMethod.Post, buildJsonObject {}) }
+            }
+        }.onFailure { error = it.message }
+    }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF17131D)).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
