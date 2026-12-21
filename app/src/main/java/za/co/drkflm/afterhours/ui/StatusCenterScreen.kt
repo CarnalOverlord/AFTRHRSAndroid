@@ -22,6 +22,7 @@ import android.net.Uri
 import java.io.File
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.network.httpHeaders
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
