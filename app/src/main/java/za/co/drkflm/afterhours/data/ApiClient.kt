@@ -45,6 +45,14 @@ object ApiClient {
         return unwrap(response.status.value, response.body<String>(), response.headers["Retry-After"]?.toLongOrNull())
     }
 
+    suspend fun statusRequest(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement {
+        val response = client.request("$ORIGIN/api/statuses" + if (path.isBlank()) "" else "/$path") {
+            this.method = method
+            if (body != null) { contentType(ContentType.Application.Json); setBody(body) }
+        }
+        return unwrap(response.status.value, response.body<String>(), response.headers["Retry-After"]?.toLongOrNull())
+    }
+
     /** Pulse is a backend feature router outside the legacy /api/v1 namespace. */
     suspend fun pulseRequest(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement {
         val response = client.request("$ORIGIN/api/pulse/$path") {

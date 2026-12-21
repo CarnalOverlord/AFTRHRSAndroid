@@ -351,6 +351,7 @@ private val verificationSteps=listOf(VerificationStep("ID_FRONT","id-front","Fro
 private fun MainTabs(vm: AppViewModel, lockEnabled: Boolean, setLock: (Boolean) -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var chatsReselect by remember { mutableIntStateOf(0) }
+    var showStatuses by remember { mutableStateOf(false) }
     LaunchedEffect(vm.pendingConversation.value, vm.pendingGroup.value) {
         if (vm.pendingConversation.value != null || vm.pendingGroup.value != null) tab = 2
     }
@@ -422,7 +423,7 @@ private fun MainTabs(vm: AppViewModel, lockEnabled: Boolean, setLock: (Boolean) 
             when (tab) {
                 0 -> DiscoverScreen(vm)
                 1 -> LikesScreen(vm)
-                2 -> InboxScreen(vm, chatsReselect)
+                2 -> if (showStatuses) StatusCenterScreen(onClose = { showStatuses = false }) else Box(Modifier.fillMaxSize()) { InboxScreen(vm, chatsReselect); AssistChip(onClick = { showStatuses = true }, label = { Text("Status") }, leadingIcon = { Icon(Icons.Default.Add, null) }, modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp)) }
                 3 -> PremiumScreen(vm)
                 else -> MeScreen(vm, lockEnabled, setLock) { tab = 3 }
             }
