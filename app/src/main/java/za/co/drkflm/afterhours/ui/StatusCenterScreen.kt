@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import android.net.Uri
 import java.io.File
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -153,7 +154,7 @@ internal fun StatusCenterScreen(initialOwnerId: String? = null, onClose: () -> U
                     }
                 } else {
                     status.mediaUrl?.let { media ->
-                        AsyncImage(model = ApiClient.mediaUrl(media), contentDescription = "Status media", modifier = Modifier.fillMaxWidth().fillMaxHeight(0.78f).align(Alignment.Center))
+                        AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(ApiClient.mediaUrl(media)).httpHeaders(ApiClient.imageHeaders()).build(), contentDescription = "Status media", modifier = Modifier.fillMaxWidth().fillMaxHeight(0.78f).align(Alignment.Center))
                     }
                 }
                 IconButton(onClick = { selected = null }, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
