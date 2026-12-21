@@ -42,11 +42,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalView
@@ -100,7 +103,23 @@ private fun chatLink(body:String):String?=chatUrlPattern.find(body)?.value?.trim
     }
 }
 @Composable private fun Avatar(url:String?,modifier:Modifier=Modifier.size(62.dp)){ProtectedMediaImage(authenticatedImageModel(profilePhotoPath(url)),null,modifier.clip(CircleShape),contentScale=ContentScale.Crop)}
-@Composable private fun StatusRingAvatar(url:String?,hasStatus:Boolean,onStatus:(()->Unit)?=null){Box(Modifier.size(52.dp).then(if(hasStatus&&onStatus!=null)Modifier.clickable(onClick=onStatus)else Modifier),contentAlignment=Alignment.Center){if(hasStatus)Box(Modifier.matchParentSize().border(2.dp,Color(0xFFB13CFF),CircleShape));Avatar(url,Modifier.fillMaxSize().padding(if(hasStatus)4.dp else 0.dp))}}
+@Composable internal fun StatusGradientRing(modifier:Modifier,diameter:Dp,strokeWidth:Dp){
+    Canvas(modifier.size(diameter)){
+        drawArc(
+            brush=Brush.sweepGradient(listOf(Color(0xFFB620FF),Color(0xFF7047FF),Color(0xFF2B72FF),Color(0xFF00D9FF),Color(0xFFB620FF))),
+            startAngle=-84f,
+            sweepAngle=348f,
+            useCenter=false,
+            style=Stroke(width=strokeWidth.toPx(),cap=StrokeCap.Round)
+        )
+    }
+}
+@Composable private fun StatusRingAvatar(url:String?,hasStatus:Boolean,onStatus:(()->Unit)?=null){
+    Box(Modifier.size(52.dp).then(if(hasStatus&&onStatus!=null)Modifier.clickable(onClick=onStatus)else Modifier),contentAlignment=Alignment.Center){
+        if(hasStatus)StatusGradientRing(Modifier.matchParentSize(),52.dp,2.7.dp)
+        Avatar(url,Modifier.fillMaxSize().padding(if(hasStatus)4.dp else 0.dp))
+    }
+}
 
 private data class DiscoveryFilters(val online:Boolean=false,val minAge:String="18",val maxAge:String="99",val bodyType:String="",val minHeight:String="",val maxHeight:String="",val minWeight:String="",val maxWeight:String="",val relationshipStatus:String="",val race:String="",val bodyHair:String="",val religion:String="",val tribes:Set<String> = emptySet(),val circumcisionStatus:String="",val position:String="",val kinks:Set<String> = emptySet(),val lookingFor:String="",val interests:String="",val photo:String="all")
 private fun canonicalEthnicity(value:String):String=if(value.equals("European",ignoreCase=true))"Caucasian" else value
