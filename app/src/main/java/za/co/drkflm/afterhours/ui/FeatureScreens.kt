@@ -92,10 +92,9 @@ private fun chatLink(body:String):String?=chatUrlPattern.find(body)?.value?.trim
 @Composable private fun Header(title:String,subtitle:String?=null,action:(@Composable () -> Unit)?=null){Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=Color.White);subtitle?.let{Text(it,color=Muted)}};action?.invoke()}}
 @Composable private fun authenticatedImageModel(url:String?):ImageRequest { val context=LocalContext.current; return ImageRequest.Builder(context).data(ApiClient.mediaUrl(url)).httpHeaders(ApiClient.imageHeaders()).memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).build() }
 @Composable private fun ProtectedMediaImage(model:ImageRequest,contentDescription:String?,modifier:Modifier,contentScale:ContentScale){
-    var unavailable by remember(model.hashCode()){mutableStateOf(false)}
-    Box(modifier.background(Raised),contentAlignment=Alignment.Center){
-        AsyncImage(model,contentDescription,Modifier.matchParentSize(),contentScale=contentScale,onError={unavailable=true})
-        if(unavailable)Text("Media unavailable",Modifier.padding(8.dp),color=Muted,style=MaterialTheme.typography.bodySmall)
+    Box(modifier.background(Brush.linearGradient(listOf(Electric.copy(alpha=.32f),Panel,Color(0xFF432451)))),contentAlignment=Alignment.Center){
+        Icon(Icons.Default.Person,"AFTRHRS profile placeholder",tint=Lavender.copy(alpha=.82f),modifier=Modifier.fillMaxSize(.52f))
+        if(model.data!=null)AsyncImage(model,contentDescription,Modifier.matchParentSize(),contentScale=contentScale)
     }
 }
 @Composable private fun Avatar(url:String?,modifier:Modifier=Modifier.size(62.dp)){ProtectedMediaImage(authenticatedImageModel(url),null,modifier.clip(CircleShape),contentScale=ContentScale.Crop)}
@@ -258,10 +257,8 @@ private fun discoveryPath(radius:Int,filters:DiscoveryFilters,advanced:Boolean):
                     Text("$remaining",color=Color.White,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium)
                     Text("/ $limit left",color=Color.White.copy(alpha=.85f),style=MaterialTheme.typography.labelSmall)
                 }
-                Row(Modifier.align(Alignment.CenterEnd).padding(end=9.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    SpotlightAction("🥶",Color(0xFFFF4365),busy){swipe("LEFT")}
-                    SpotlightAction("🥵",Color(0xFFFF45A2),busy){swipe("RIGHT")}
-                }
+                SpotlightAction("🥶",Color(0xFFFF4365),busy,Modifier.align(Alignment.CenterStart).padding(start=10.dp)){swipe("LEFT")}
+                SpotlightAction("🥵",Color(0xFFFF45A2),busy,Modifier.align(Alignment.CenterEnd).padding(end=10.dp)){swipe("RIGHT")}
             }
             else -> Column(Modifier.align(Alignment.Center).padding(horizontal=18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)) {
                 Text(if(exhausted)"You’re all caught up" else "No Spotlight profiles right now",color=Color.White,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
@@ -272,8 +269,8 @@ private fun discoveryPath(radius:Int,filters:DiscoveryFilters,advanced:Boolean):
         if(profile!=null) Text("Swipe to decide",color=Color.White.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,modifier=Modifier.align(Alignment.TopCenter).padding(top=47.dp))
     }
 }
-@Composable private fun SpotlightAction(label:String,color:Color,enabled:Boolean,onClick:()->Unit) {
-    Box(Modifier.size(42.dp).clip(CircleShape).background(Color.Black.copy(alpha=.55f)).border(1.dp,color,CircleShape).clickable(enabled=enabled,onClick=onClick),contentAlignment=Alignment.Center) {
+@Composable private fun SpotlightAction(label:String,color:Color,enabled:Boolean,modifier:Modifier=Modifier,onClick:()->Unit) {
+    Box(modifier.size(42.dp).clip(CircleShape).background(Color.Black.copy(alpha=.55f)).border(1.dp,color,CircleShape).clickable(enabled=enabled,onClick=onClick),contentAlignment=Alignment.Center) {
         Text(label,color=color,fontWeight=FontWeight.Black,style=MaterialTheme.typography.titleLarge)
     }
 }
@@ -414,11 +411,15 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
     if(destinations.isEmpty())return
     Column(Modifier.fillMaxWidth().glassCard(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Text("Social links",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=Color.White)
-        destinations.forEach { destination ->
-            Row(Modifier.fillMaxWidth().clickable { onOpen(destination) }.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Default.OpenInNew,"Open ${destination.title}",tint=Lavender,modifier=Modifier.size(20.dp))
-                Text(destination.title,color=Color.White,modifier=Modifier.weight(1f))
-                Text(destination.uri.host.orEmpty(),color=Muted,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+            destinations.forEach { destination ->
+                val mark=when(destination.key) { "instagram"->"◎"; "facebook"->"f"; "tiktok"->"♪"; "x"->"𝕏"; "snapchat"->"👻"; else->"↗" }
+                val brand=when(destination.key) { "instagram"->Color(0xFFE1306C); "facebook"->Color(0xFF1877F2); "tiktok"->Color(0xFF25F4EE); "x"->Color.White; "snapchat"->Color(0xFFFFE500); else->Lavender }
+                Surface(onClick={onOpen(destination)},shape=CircleShape,color=Color.White.copy(alpha=.08f),modifier=Modifier.size(48.dp)) {
+                    Box(contentAlignment=Alignment.Center) {
+                        Text(mark,color=brand,fontSize=if(destination.key=="snapchat")23.sp else 25.sp,fontWeight=FontWeight.Black)
+                    }
+                }
             }
         }
     }
@@ -480,7 +481,7 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
                 if(metadata.isNotEmpty())Text(metadata.joinToString(" · "),color=Lavender)
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     ElectricButton({if(!liking){liking=true;scope.launch{try{val wasLiked=liked;ApiClient.request("likes/$id",if(wasLiked)HttpMethod.Delete else HttpMethod.Post);liked=!wasLiked}catch(e:Exception){vm.error.value=e.message?:"Could not update this like"}finally{liking=false}}}},Modifier.weight(1f)){Icon(if(liked)Icons.Default.Favorite else Icons.Default.FavoriteBorder,null);Text(if(liking)" Updating..." else if(liked)" Unlike" else " Like")}
-                    ElectricButton({scope.launch{try{val conversation=ApiClient.request("conversations",HttpMethod.Post,obj("userId" to id)).jsonObject;val conversationId=conversation.str("id");if(conversationId.isBlank())throw IllegalStateException("Could not open conversation");vm.pendingConversation.value=conversationId}catch(e:Exception){vm.error.value=e.message?:"Could not open chat"}}},Modifier.weight(1f)){Icon(Icons.Default.Chat,null);Text(" Message")}
+                    ElectricButton({scope.launch{try{val conversation=ApiClient.request("conversations",HttpMethod.Post,obj("userId" to id)).jsonObject;val conversationId=conversation.str("id");if(conversationId.isBlank())throw IllegalStateException("Could not open conversation");vm.pendingConversation.value=conversationId}catch(e:Exception){vm.error.value=if(e.message?.contains("cannot receive requests",true)==true)"This member cannot receive messages right now." else e.message?:"Could not open chat"}}},Modifier.weight(1f)){Icon(Icons.Default.Chat,null);Text(" Message")}
                 }
                 (data.objectOrNull("pulse") ?: if(isOwnProfile)ownPulse else null)?.let { pulse -> ProfilePulseSection(pulse,ownPulseServerOffset) }
                 LinkedPartnersSection(data.array("partners")){partnerId->linkedPartnerId=partnerId}
@@ -669,6 +670,8 @@ private fun conversationPreview(c:JsonObject):String { val m=c["lastMessage"]?.j
     var blockAfterReport by remember(id){mutableStateOf(false)}
     var reportReason by remember(id){mutableStateOf("Fake Profile")}
     var reportDetails by remember(id){mutableStateOf("")}
+    var callTypePicker by remember(id){mutableStateOf(false)}
+    var callUnavailable by remember(id){mutableStateOf(false)}
     suspend fun refreshRequest(){
         val current=ApiClient.request("conversations").jsonArray.firstOrNull{it.jsonObject.str("id")==id}?.jsonObject
         if(current!=null){requestStatus=current.str("status");requesterId=current.str("requestedById");chatStreak=current.objectOrNull("chatStreak")}
@@ -805,6 +808,7 @@ private fun conversationPreview(c:JsonObject):String { val m=c["lastMessage"]?.j
             Avatar(other?.strOrNull("photo"),Modifier.size(46.dp).clickable { viewedProfile=other?.strOrNull("userId")?:other?.strOrNull("id") })
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Text(other?.str("displayName")?:"Chat",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis);if(pulseExpiresAt?.let{pulseRemainingSeconds(it,pulseClock,0L)>0}==true)Icon(Icons.Default.GraphicEq,"Active Pulse",tint=Color(0xFFD95BFF),modifier=Modifier.size(20.dp))};other?.strOrNull("distance").visibleProfileValue()?.let{Text(it,color=Lavender,style=MaterialTheme.typography.bodySmall)};Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Box(Modifier.size(8.dp).background(if(other?.bool("online")==true)Color(0xFF43D17A)else Color.Gray,CircleShape));Text(if(other?.bool("online")==true)"Online"else"Offline",color=Muted,style=MaterialTheme.typography.bodySmall)}}
+            IconButton(onClick={callTypePicker=true},enabled=requestStatus=="ACTIVE"&&!creatorAnnouncement){Icon(Icons.Default.Call,"Call",tint=Lavender)}
             IconButton(onClick={reportOpen=true},enabled=!other?.strOrNull("userId").isNullOrBlank() || !other?.strOrNull("id").isNullOrBlank()){Icon(Icons.Default.Flag,"Report member",tint=Color(0xFFFFB4AB))}
         }
         val streakStatus=chatStreak?.strOrNull("status")
@@ -902,6 +906,8 @@ private fun conversationPreview(c:JsonObject):String { val m=c["lastMessage"]?.j
         if(!creatorAnnouncement && !isIncomingRequest) TextButton(onClick={safety=true},modifier=Modifier.align(Alignment.CenterHorizontally)){Text("Block or report",color=Color(0xFFFFB4AB))}
         }
     }
+    if(callTypePicker)AlertDialog(onDismissRequest={callTypePicker=false},title={Text("Start a call")},text={Text("Choose how you’d like to call ${other?.str("displayName")?:"this member"}.")},confirmButton={Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){TextButton({callTypePicker=false;callUnavailable=true}){Icon(Icons.Default.Call,null);Text(" Voice")};TextButton({callTypePicker=false;callUnavailable=true}){Icon(Icons.Default.Videocam,null);Text(" Video")}}},dismissButton={TextButton({callTypePicker=false}){Text("Cancel")}})
+    if(callUnavailable)AlertDialog(onDismissRequest={callUnavailable=false},title={Text("Calling isn’t available yet")},text={Text("Voice and video calling are not enabled in this Android app yet.")},confirmButton={TextButton({callUnavailable=false}){Text("OK")}})
     if(pendingChatPhotos.isNotEmpty())AlertDialog(
         onDismissRequest={if(!sendingChatPhotos)pendingChatPhotos=emptyList()},
         title={Text("Send ${pendingChatPhotos.size} photo${if(pendingChatPhotos.size==1)"" else "s"}?")},
@@ -2030,16 +2036,16 @@ private data class LauncherIconChoice(val id:String,val title:String,val compone
         canBrowsePrivately = vm.entitlements.value?.bool("privateProfileViewing") == true
     }
     fun initial(key:String,default:Boolean)=preference?.get(key)?.jsonPrimitive?.booleanOrNull?:default
-    var showAge by remember{mutableStateOf(initial("showAge",true))};var showPosition by remember{mutableStateOf(initial("showPosition",true))};var hideOnline by remember{mutableStateOf(initial("hideOnline",false))};var hideDistance by remember{mutableStateOf(initial("hideDistance",false))};var pauseDiscovery by remember{mutableStateOf(initial("pauseDiscovery",false))};var browsePrivately by remember{mutableStateOf(initial("browsePrivately",false))};var markChatted by remember{mutableStateOf(initial("markChattedOnGrid",true))};var showUnread by remember{mutableStateOf(initial("showGridMessageCount",true))};var allowRequests by remember{mutableStateOf(initial("allowRequests",true))};var readReceipts by remember{mutableStateOf(initial("allowReadReceipts",true))};var notifications by remember{mutableStateOf(initial("notifications",true))};var crushAlerts by remember{mutableStateOf(initial("crushAlerts",true))};var preview by remember{mutableStateOf(preference?.strOrNull("notificationPreview")?:"PRIVATE")};var saving by remember{mutableStateOf(false)}
+    var showAge by remember{mutableStateOf(initial("showAge",true))};var showPosition by remember{mutableStateOf(initial("showPosition",true))};var hideOnline by remember{mutableStateOf(initial("hideOnline",false))};var hideDistance by remember{mutableStateOf(initial("hideDistance",false))};var pauseDiscovery by remember{mutableStateOf(initial("pauseDiscovery",false))};var browsePrivately by remember{mutableStateOf(initial("browsePrivately",false))};var markChatted by remember{mutableStateOf(initial("markChattedOnGrid",true))};var showUnread by remember{mutableStateOf(initial("showGridMessageCount",true))};var allowMessages by remember{mutableStateOf(initial("allowMessages",true))};var allowRequests by remember{mutableStateOf(initial("allowRequests",true))};var readReceipts by remember{mutableStateOf(initial("allowReadReceipts",true))};var notifications by remember{mutableStateOf(initial("notifications",true))};var crushAlerts by remember{mutableStateOf(initial("crushAlerts",true))};var preview by remember{mutableStateOf(preference?.strOrNull("notificationPreview")?:"PRIVATE")};var saving by remember{mutableStateOf(false)}
     val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){}
     BackHandler(onBack=dismiss);Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){Header("Privacy & safety","Manage your privacy and member safety"){IconButton(dismiss){Icon(Icons.Default.ArrowBack,"Back")}};
         PrivacySection("Visibility"){PrivacyToggle("Show my age",showAge){showAge=it};PrivacyToggle("Show my position",showPosition){showPosition=it};PrivacyToggle("Hide online status",hideOnline){hideOnline=it};PrivacyToggle("Hide my distance",hideDistance){hideDistance=it};PrivacyToggle("Pause discovery",pauseDiscovery){pauseDiscovery=it};PrivacyToggle("Browse privately",browsePrivately,canBrowsePrivately){browsePrivately=it};if(!canBrowsePrivately)Text("Private browsing requires Premium.",color=Muted,style=MaterialTheme.typography.bodySmall)}
         PrivacySection("The Grid"){PrivacyToggle("Mark profiles I've chatted with",markChatted){markChatted=it};PrivacyToggle("Show unread message counts",showUnread){showUnread=it};Text("These indicators are only visible to you.",color=Muted,style=MaterialTheme.typography.bodySmall)}
-        PrivacySection("Connections"){PrivacyToggle("Allow message requests",allowRequests){allowRequests=it};PrivacyToggle("Share read receipts",readReceipts){readReceipts=it}}
+        PrivacySection("Connections"){PrivacyToggle("Allow messages from other users",allowMessages){allowMessages=it;if(!it)allowRequests=false};Text("When off, direct messages should be unavailable, including existing chats. Group chats are unaffected.",color=Muted,style=MaterialTheme.typography.bodySmall);PrivacyToggle("Allow message requests",allowRequests,allowMessages){allowRequests=it};PrivacyToggle("Share read receipts",readReceipts){readReceipts=it}}
         PrivacySection("Notifications"){PrivacyToggle("Allow notifications",notifications){notifications=it;if(it&&Build.VERSION.SDK_INT>=33)notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)};PrivacyToggle("Enable Crush Alerts",crushAlerts){crushAlerts=it};Text("Get an alert when a mutual like is online and ready to chat.",color=Muted,style=MaterialTheme.typography.bodySmall);Text("Notification previews",color=if(notifications)Color.White else Muted,modifier=Modifier.padding(top=5.dp));Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(preview=="PRIVATE",{preview="PRIVATE"},label={Text("Private")},enabled=notifications);FilterChip(preview=="FULL",{preview="FULL"},label={Text("Full")},enabled=notifications)}}
         PrivacySection("Blocked members"){BlockedMembersManager(vm,initiallyExpandBlocked)}
         Text("Your exact coordinates are never shown to other members. Private browsing hides profile visits and requires Premium. Android notification permission can also be changed in system settings.",color=Muted,style=MaterialTheme.typography.bodySmall)
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){OutlinedButton(dismiss,Modifier.weight(1f)){Text("Cancel")};ElectricButton(onClick={saving=true;vm.runTask{try{ApiClient.request("preferences",HttpMethod.Patch,buildJsonObject{put("showAge",showAge);put("showPosition",showPosition);put("hideOnline",hideOnline);put("hideDistance",hideDistance);put("pauseDiscovery",pauseDiscovery);put("browsePrivately",canBrowsePrivately&&browsePrivately);put("markChattedOnGrid",markChatted);put("showGridMessageCount",showUnread);put("allowRequests",allowRequests);put("allowReadReceipts",readReceipts);put("notifications",notifications);put("crushAlerts",crushAlerts);put("notificationPreview",preview)});vm.refresh();Presence.reconnect();dismiss()}finally{saving=false}}},modifier=Modifier.weight(1f),enabled=!saving){if(saving)CircularProgressIndicator(Modifier.size(20.dp),color=Color.White,strokeWidth=2.dp)else Text("Save")}}
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){OutlinedButton(dismiss,Modifier.weight(1f)){Text("Cancel")};ElectricButton(onClick={saving=true;vm.runTask{try{ApiClient.request("preferences",HttpMethod.Patch,buildJsonObject{put("showAge",showAge);put("showPosition",showPosition);put("hideOnline",hideOnline);put("hideDistance",hideDistance);put("pauseDiscovery",pauseDiscovery);put("browsePrivately",canBrowsePrivately&&browsePrivately);put("markChattedOnGrid",markChatted);put("showGridMessageCount",showUnread);put("allowMessages",allowMessages);put("allowRequests",allowMessages&&allowRequests);put("allowReadReceipts",readReceipts);put("notifications",notifications);put("crushAlerts",crushAlerts);put("notificationPreview",preview)});vm.refresh();Presence.reconnect();dismiss()}finally{saving=false}}},modifier=Modifier.weight(1f),enabled=!saving){if(saving)CircularProgressIndicator(Modifier.size(20.dp),color=Color.White,strokeWidth=2.dp)else Text("Save")}}
         Spacer(Modifier.height(28.dp))
     }
 }
