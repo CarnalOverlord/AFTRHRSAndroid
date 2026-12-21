@@ -424,7 +424,14 @@ private fun MainTabs(vm: AppViewModel, lockEnabled: Boolean, setLock: (Boolean) 
             when (tab) {
                 0 -> DiscoverScreen(vm)
                 1 -> LikesScreen(vm) { ownerId -> statusOwnerId = ownerId; showStatuses = true }
-                2 -> if (showStatuses) StatusCenterScreen(initialOwnerId = statusOwnerId, onClose = { showStatuses = false; statusOwnerId = null }) else Box(Modifier.fillMaxSize()) { InboxScreen(vm, chatsReselect) { ownerId -> statusOwnerId = ownerId; showStatuses = true }; AssistChip(onClick = { showStatuses = true }, label = { Text("Status") }, leadingIcon = { Icon(Icons.Default.Add, null) }, modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp)) }
+                2 -> if (showStatuses) StatusCenterScreen(initialOwnerId = statusOwnerId, onClose = { showStatuses = false; statusOwnerId = null }) else Box(Modifier.fillMaxSize()) { InboxScreen(vm, chatsReselect) { ownerId -> statusOwnerId = ownerId; showStatuses = true }; Box(
+                    Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp).size(44.dp).clickable { showStatuses = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(Modifier.matchParentSize().background(Color(0xFF160D20), CircleShape))
+                    StatusGradientRing(Modifier.matchParentSize(), 44.dp, 3.dp)
+                    Icon(Icons.Default.Add, contentDescription = "Add status", tint = Color.White, modifier = Modifier.size(21.dp))
+                } }
                 3 -> PremiumScreen(vm)
                 else -> MeScreen(vm, lockEnabled, setLock) { tab = 3 }
             }
