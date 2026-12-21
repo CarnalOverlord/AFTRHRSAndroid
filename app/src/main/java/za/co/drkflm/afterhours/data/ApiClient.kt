@@ -58,6 +58,21 @@ object ApiClient {
         return unwrap(response.status.value, response.body<String>(), response.headers["Retry-After"]?.toLongOrNull())
     }
 
+    suspend fun uploadStatus(file: File, text: String): JsonElement = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val type = when (file.extension.lowercase()) { "mp4", "mov", "webm" -> "video/mp4"; else -> "image/jpeg" }.toMediaType()
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("text", text)
+            .addFormDataPart("media", file.name, file.readBytes().toRequestBody(type))
+            .build()
+        val request = Request.Builder().url(ORIGIN + "/api/statuses").post(form)
+            .header("Accept", "application/json")
+            .header("X-AFTRHRS-Client", "AFTRHRS-Native-Android/1.0").build()
+        Network.http.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw ApiException("Status upload failed.", status = response.code)
+            json.parseToJsonElement(raw)
+        }
+    }
     /** Pulse is a backend feature router outside the legacy /api/v1 namespace. */
     suspend fun pulseRequest(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement {
         val response = client.request("$ORIGIN/api/pulse/$path") {

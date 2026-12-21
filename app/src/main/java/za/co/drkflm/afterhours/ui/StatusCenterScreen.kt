@@ -11,6 +11,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import android.net.Uri
+import java.io.File
+import coil3.compose.AsyncImage
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,12 +28,25 @@ import kotlinx.serialization.json.*
 import za.co.aftrhrs.data.ApiClient
 import za.co.aftrhrs.data.obj
 
-private data class StatusRow(val id: String, val owner: String, val text: String, val expires: String, val views: Int, val mine: Boolean)
+private data class StatusRow(val id: String, val owner: String, val text: String, val expires: String, val views: Int, val mine: Boolean, val mediaUrl: String? = null)
 private val statusReactions = listOf("👍", "❤️", "🔥", "🤮", "👎")
 
 @Composable
 internal fun StatusCenterScreen(onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val mime = context.contentResolver.getType(uri).orEmpty()
+                val ext = if (mime.startsWith("video/")) "mp4" else "jpg"
+                val temp = File.createTempFile("aftrhrs-status-", ".$ext", context.cacheDir)
+                context.contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { output -> input.copyTo(output) } } ?: error("Unable to read selected media")
+                ApiClient.uploadStatus(temp, text.trim())
+                text = ""; load(); temp.delete()
+            }.onFailure { error = it.message }
+        }
+    }
     var mine by remember { mutableStateOf(listOf<StatusRow>()) }
     var others by remember { mutableStateOf(listOf<StatusRow>()) }
     var text by remember { mutableStateOf("") }
@@ -42,11 +61,11 @@ internal fun StatusCenterScreen(onClose: () -> Unit) {
         val response = ApiClient.statusRequest("").jsonObject
         mine = response["mine"]?.jsonArray.orEmpty().mapNotNull { e ->
             val o = e.jsonObject
-            StatusRow(o["id"]?.jsonPrimitive?.content ?: return@mapNotNull null, "", o["text"]?.jsonPrimitive?.contentOrNull ?: "", o["expiresAt"]?.jsonPrimitive?.contentOrNull ?: "", o["viewCount"]?.jsonPrimitive?.intOrNull ?: 0, true)
+            StatusRow(o["id"]?.jsonPrimitive?.content ?: return@mapNotNull null, "", o["text"]?.jsonPrimitive?.contentOrNull ?: "", o["expiresAt"]?.jsonPrimitive?.contentOrNull ?: "", o["viewCount"]?.jsonPrimitive?.intOrNull ?: 0, true, o["mediaUrl"]?.jsonPrimitive?.contentOrNull)
         }
         others = response["others"]?.jsonArray.orEmpty().mapNotNull { e ->
             val o = e.jsonObject
-            StatusRow(o["id"]?.jsonPrimitive?.content ?: return@mapNotNull null, o["userId"]?.jsonPrimitive?.contentOrNull ?: "", o["text"]?.jsonPrimitive?.contentOrNull ?: "", o["expiresAt"]?.jsonPrimitive?.contentOrNull ?: "", 0, false)
+            StatusRow(o["id"]?.jsonPrimitive?.content ?: return@mapNotNull null, o["userId"]?.jsonPrimitive?.contentOrNull ?: "", o["text"]?.jsonPrimitive?.contentOrNull ?: "", o["expiresAt"]?.jsonPrimitive?.contentOrNull ?: "", 0, false, o["mediaUrl"]?.jsonPrimitive?.contentOrNull)
         }
         val privacy = ApiClient.statusRequest("privacy").jsonObject
         liked = privacy["liked"]?.jsonPrimitive?.booleanOrNull ?: true
@@ -63,6 +82,7 @@ internal fun StatusCenterScreen(onClose: () -> Unit) {
         Text("Statuses disappear after 24 hours.", color = Color(0xFFBFAFC5))
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(text, { text = it.take(500) }, label = { Text("Write a status") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) { OutlinedButton(onClick = { mediaPicker.launch("image/*") }) { Text("Image") }; OutlinedButton(onClick = { mediaPicker.launch("video/*") }) { Text("Video") } }
         Button(enabled = text.isNotBlank() && !busy, onClick = {
             busy = true
             scope.launch {
@@ -100,6 +120,7 @@ internal fun StatusCenterScreen(onClose: () -> Unit) {
     selected?.let { status ->
         AlertDialog(onDismissRequest = { selected = null }, title = { Text("Status") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                status.mediaUrl?.let { AsyncImage(model = ApiClient.mediaUrl(it), contentDescription = "Status media", modifier = Modifier.fillMaxWidth().height(380.dp)) }
                 Text(status.text.ifBlank { "Media status" })
                 Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     statusReactions.forEach { emoji -> Text(emoji, modifier = Modifier.clickable {
