@@ -14,8 +14,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Ensure Android SDK 36 is installed
-        run: sdkmanager "platforms;android-36"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36"
       - uses: gradle/actions/setup-gradle@v4
       - name: Compile and unit test
         run: |
