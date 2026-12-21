@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
-    if (project.file("google-services.json").exists()) id("com.google.gms.google-services")
+    if (file("google-services.json").exists()) id("com.google.gms.google-services")
 }
 
 val signingFile = rootProject.file("release-signing.properties")
