@@ -329,7 +329,7 @@ private fun positionGlyph(position:String)=when(position){"Top"->"↑";"Top / Ve
         Box(Modifier.matchParentSize().clickable(onClick=open))
         Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(43.dp).clip(CircleShape).background(Color(0xBB333039)).clickable(enabled=!liking){
             liking=true;scope.launch {try {ApiClient.request("likes/${p.str("id")}",if(liked)HttpMethod.Delete else HttpMethod.Post);liked=!liked}catch(_:Exception){}finally{liking=false}}
-        },contentAlignment=Alignment.Center){Icon(if(liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,"Like ${p.str("displayName")}",tint=if(liked) Color(0xFFFF29B7) else Color.White,modifier=Modifier.size(26.dp))}
+        },contentAlignment=Alignment.Center){Text("👍",modifier=Modifier.size(26.dp),fontSize=22.sp)}
     }
 }
 
@@ -460,6 +460,8 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
     var reportWithBlock by remember(id){mutableStateOf<Boolean?>(null)}
     var liked by remember(id){mutableStateOf(false)}
     var liking by remember(id){mutableStateOf(false)}
+    var crushed by remember(id){mutableStateOf(false)}
+    var crushing by remember(id){mutableStateOf(false)}
     var openingMessage by remember(id){mutableStateOf(false)}
     var fullScreenPhoto by remember(id){mutableIntStateOf(-1)}
     if(fullScreenPhoto>=0){
@@ -473,7 +475,7 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
     }
     val scope=rememberCoroutineScope()
     val context=LocalContext.current
-    LaunchedEffect(id,isOwnProfile){vm.runTask{val data=ApiClient.request("profiles/$id").jsonObject;p=data;liked=data.bool("liked");if(isOwnProfile){val me=runCatching{ApiClient.pulseRequest("me").asPulseMe()}.getOrNull();ownPulse=me?.session?.profileProjection();ownPulseServerOffset=me?.serverTime?.let{runCatching{Instant.parse(it).toEpochMilli()-System.currentTimeMillis()}.getOrNull()}?:0L}else{ownPulse=null;ownPulseServerOffset=0L}}}
+    LaunchedEffect(id,isOwnProfile){vm.runTask{val data=ApiClient.request("profiles/$id").jsonObject;p=data;liked=data.bool("liked");crushed=data.bool("crushed");if(isOwnProfile){val me=runCatching{ApiClient.pulseRequest("me").asPulseMe()}.getOrNull();ownPulse=me?.session?.profileProjection();ownPulseServerOffset=me?.serverTime?.let{runCatching{Instant.parse(it).toEpochMilli()-System.currentTimeMillis()}.getOrNull()}?:0L}else{ownPulse=null;ownPulseServerOffset=0L}}}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){
         Header(p?.objectOrNull("profile")?.str("displayName")?:"Profile"){IconButton(back){Icon(Icons.Default.ArrowBack,"Back",tint=Color.White)}}
         p?.let{data->
@@ -504,7 +506,8 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
                 val metadata=listOf(location?.strOrNull("distance").visibleProfileValue(),profile.strOrNull("presenceLabel").visibleProfileValue()).filterNotNull()
                 if(metadata.isNotEmpty())Text(metadata.joinToString(" · "),color=Lavender)
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    ElectricButton({if(!liking&&!openingMessage){liking=true;scope.launch{try{val wasLiked=liked;ApiClient.request("likes/$id",if(wasLiked)HttpMethod.Delete else HttpMethod.Post);liked=!wasLiked}catch(e:Exception){vm.error.value=e.message?:"Could not update this like"}finally{liking=false}}}},Modifier.weight(1f)){Icon(if(liked)Icons.Default.Favorite else Icons.Default.FavoriteBorder,null);Text(if(liking)" Updating..." else if(liked)" Unlike" else " Like")}
+                    ElectricButton({if(!liking&&!openingMessage){liking=true;scope.launch{try{val wasLiked=liked;ApiClient.request("likes/$id",if(wasLiked)HttpMethod.Delete else HttpMethod.Post);liked=!wasLiked}catch(e:Exception){vm.error.value=e.message?:"Could not update this like"}finally{liking=false}}}},Modifier.weight(1f)){Text("👍");Text(if(liking)" Updating..." else if(liked)" Unlike" else " Like")}
+                    ElectricButton({if(!crushing&&!openingMessage&&!isOwnProfile){crushing=true;scope.launch{try{val wasCrushed=crushed;ApiClient.request("crushes/$id",if(wasCrushed)HttpMethod.Delete else HttpMethod.Post);crushed=!wasCrushed}catch(e:Exception){vm.error.value=e.message?:"Could not update this crush"}finally{crushing=false}}}},Modifier.weight(1f),enabled=!crushing&&!openingMessage&&!isOwnProfile){Text("❤️");Text(if(crushing)" Updating..." else if(crushed)" Uncrush" else " Crush")}
                     ElectricButton({if(!liking&&!openingMessage){openingMessage=true;scope.launch{try{val conversation=ApiClient.request("conversations",HttpMethod.Post,obj("userId" to id)).jsonObject;val conversationId=conversation.str("id");if(conversationId.isBlank())throw IllegalStateException("Could not open conversation");vm.pendingConversation.value=conversationId}catch(e:Exception){vm.error.value=e.message?:"Could not open chat"}finally{openingMessage=false}}}},Modifier.weight(1f)){Icon(Icons.Default.Chat,null);Text(" Message")}
                 }
                 (data.objectOrNull("pulse") ?: if(isOwnProfile)ownPulse else null)?.let { pulse -> ProfilePulseSection(pulse,ownPulseServerOffset) }
@@ -569,7 +572,38 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
     }
 }
 
-@Composable fun LikesScreen(vm:AppViewModel,onStatus:(String)->Unit={}){var statusOwners by remember{mutableStateOf<Set<String>>(emptySet())};LaunchedEffect(Unit){runCatching{statusOwners=ApiClient.statusRequest("").jsonObject["others"]?.jsonArray.orEmpty().mapNotNull{it.jsonObject.strOrNull("userId")}.toSet()}};var tab by remember{mutableIntStateOf(0)};var items by remember{mutableStateOf<JsonArray>(JsonArray(emptyList()))};var selected by remember{mutableStateOf<String?>(null)};suspend fun load(){val data=ApiClient.request(when(tab){0->"likes/received";1->"likes";else->"likes/matches"});items=if(data is JsonArray)data else data.jsonObject.array("items")};LaunchedEffect(tab){vm.runTask{load()}};selected?.let{ProfileScreen(vm,it){selected=null};return};Column{Header("Likes","Connections waiting in the wings");TabRow(tab){Tab(tab==0,{tab=0},text={Text("Liked you")});Tab(tab==1,{tab=1},text={Text("You liked")});Tab(tab==2,{tab=2},text={Text("Matches")})};LazyColumn{if(items.isEmpty())item{Text("No likes here yet.",color=Muted,modifier=Modifier.padding(24.dp))};items(items.size){i->val p=items[i].jsonObject;val detail=p.strOrNull("bio").visibleProfileValue()?:p.strOrNull("city").visibleProfileValue();ListItem(headlineContent={Text(p.str("displayName"),fontWeight=FontWeight.Bold)},supportingContent=detail?.let{{Text(it,maxLines=2)}},leadingContent={StatusRingAvatar(p.strOrNull("photo"),p.str("id") in statusOwners){onStatus(p.str("id"))}},modifier=Modifier.clickable{selected=p.str("id")})}}}
+@Composable fun LikesScreen(vm:AppViewModel,onStatus:(String)->Unit={}) {
+    var crushCount by remember { mutableStateOf<Int?>(null) }
+    var tab by remember { mutableIntStateOf(0) }
+    var items by remember { mutableStateOf<JsonArray>(JsonArray(emptyList())) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    suspend fun load() {
+        val data=ApiClient.request(when(tab){0->"likes/received";1->"likes";else->"likes/matches"})
+        items=if(data is JsonArray)data else data.jsonObject.array("items")
+        runCatching { crushCount=ApiClient.request("crushes/count").jsonObject.int("count") }
+    }
+    LaunchedEffect(tab,selected) { if(selected==null) vm.runTask { load() } }
+    selected?.let { ProfileScreen(vm,it){selected=null};return }
+    Column {
+        Header("Likes","Connections waiting in the wings")
+        Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp).glassCard(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+            Text("❤️",fontSize=18.sp)
+            Column(Modifier.weight(1f)) {
+                Text("Crushes on you",fontWeight=FontWeight.Bold,color=Color.White)
+                Text("Only the count is visible. Crushes stay private.",color=Muted,style=MaterialTheme.typography.labelSmall)
+            }
+            Text(crushCount?.toString()?:"—",fontWeight=FontWeight.Bold,color=Lavender,style=MaterialTheme.typography.titleLarge)
+        }
+        TabRow(tab){Tab(tab==0,{tab=0},text={Text("Liked you")});Tab(tab==1,{tab=1},text={Text("You liked")});Tab(tab==2,{tab=2},text={Text("Matches")})}
+        LazyColumn {
+            if(items.isEmpty()) item { Text("No likes here yet.",color=Muted,modifier=Modifier.padding(24.dp)) }
+            items(items.size) { i ->
+                val p=items[i].jsonObject
+                val detail=p.strOrNull("bio").visibleProfileValue()?:p.strOrNull("city").visibleProfileValue()
+                ListItem(headlineContent={Text(p.str("displayName"),fontWeight=FontWeight.Bold)},supportingContent=detail?.let{{Text(it,maxLines=2)}},leadingContent={Avatar(p.strOrNull("photo"),Modifier.size(52.dp))},modifier=Modifier.clickable{selected=p.str("id")})
+            }
+        }
+    }
 }
 
 private fun conversationPreview(c:JsonObject):String { val m=c.objectOrNull("lastMessage"); if(c.str("status")=="REQUESTED")return when { m==null->"Message request";m.bool("viewOnce")->"Quickie 😈 in message request";m.str("body").startsWith("GALLERY_SHARE:")->"Vault shared in message request";m.str("body").startsWith("LOCATION:")->"Location shared in message request";m.str("kind").uppercase() in setOf("IMAGE","GIF")->"Photo in message request";m.str("kind").uppercase()=="VIDEO"->"Video in message request";m.str("kind").uppercase()=="VOICE"->"Voice note in message request";else->"Message request: ${m.str("body").take(72)}" };if(m==null)return "Start chatting";val body=m.str("body");if(body.startsWith("GALLERY_SHARE:"))return "Vault shared";if(body.startsWith("LOCATION:"))return "📍 Shared location";return when(m.str("kind").uppercase()){ "IMAGE","GIF"->"Image received";"VIDEO"->"Video received";"VOICE"->"Voice note received";"GALLERY"->"Vault shared";else->body } }
