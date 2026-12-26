@@ -47,6 +47,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -114,8 +116,11 @@ private fun chatLink(body:String):String?=chatUrlPattern.find(body)?.value?.trim
         )
     }
 }
-@Composable private fun StatusRingAvatar(url:String?,hasStatus:Boolean,onStatus:(()->Unit)?=null){
-    Box(Modifier.size(52.dp).then(if(hasStatus&&onStatus!=null)Modifier.clickable(onClick=onStatus)else Modifier),contentAlignment=Alignment.Center){
+@Composable private fun StatusRingAvatar(url:String?,hasStatus:Boolean,statusLabel:String?=null,onStatus:(()->Unit)?=null){
+    val statusClick=if(hasStatus&&onStatus!=null) {
+        Modifier.clickable(onClick=onStatus).then(if(statusLabel!=null)Modifier.semantics{contentDescription=statusLabel}else Modifier)
+    } else Modifier
+    Box(Modifier.size(52.dp).then(statusClick),contentAlignment=Alignment.Center){
         if(hasStatus)StatusGradientRing(Modifier.matchParentSize(),52.dp,2.7.dp)
         Avatar(url,Modifier.fillMaxSize().padding(if(hasStatus)4.dp else 0.dp))
     }
@@ -574,6 +579,7 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
 
 @Composable fun LikesScreen(vm:AppViewModel,onStatus:(String)->Unit={}) {
     var crushCount by remember { mutableStateOf<Int?>(null) }
+    var statusOwners by remember { mutableStateOf<Set<String>>(emptySet()) }
     var tab by remember { mutableIntStateOf(0) }
     var items by remember { mutableStateOf<JsonArray>(JsonArray(emptyList())) }
     var selected by remember { mutableStateOf<String?>(null) }
@@ -583,7 +589,23 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
         runCatching { crushCount=ApiClient.request("crushes/count").jsonObject.int("count") }
     }
     LaunchedEffect(tab,selected) { if(selected==null) vm.runTask { load() } }
+    // Status visibility is independent of likes/crush counts and refreshes on tab/profile return.
+    LaunchedEffect(tab,selected) {
+        if(selected==null) statusOwners=loadLikesStatusOwners { ApiClient.statusRequest("") }
+    }
     selected?.let { ProfileScreen(vm,it){selected=null};return }
+    LikesContent(tab,items,crushCount,statusOwners,{tab=it},{selected=it},onStatus)
+}
+
+@Composable internal fun LikesContent(
+    tab:Int,
+    items:JsonArray,
+    crushCount:Int?,
+    statusOwners:Set<String>,
+    onTabChange:(Int)->Unit,
+    onProfile:(String)->Unit,
+    onStatus:(String)->Unit,
+) {
     Column {
         Header("Likes","Connections waiting in the wings")
         Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp).glassCard(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
@@ -594,13 +616,20 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
             }
             Text(crushCount?.toString()?:"—",fontWeight=FontWeight.Bold,color=Lavender,style=MaterialTheme.typography.titleLarge)
         }
-        TabRow(tab){Tab(tab==0,{tab=0},text={Text("Liked you")});Tab(tab==1,{tab=1},text={Text("You liked")});Tab(tab==2,{tab=2},text={Text("Matches")})}
+        TabRow(tab){Tab(tab==0,{onTabChange(0)},text={Text("Liked you")});Tab(tab==1,{onTabChange(1)},text={Text("You liked")});Tab(tab==2,{onTabChange(2)},text={Text("Matches")})}
         LazyColumn {
             if(items.isEmpty()) item { Text("No likes here yet.",color=Muted,modifier=Modifier.padding(24.dp)) }
             items(items.size) { i ->
                 val p=items[i].jsonObject
                 val detail=p.strOrNull("bio").visibleProfileValue()?:p.strOrNull("city").visibleProfileValue()
-                ListItem(headlineContent={Text(p.str("displayName"),fontWeight=FontWeight.Bold)},supportingContent=detail?.let{{Text(it,maxLines=2)}},leadingContent={Avatar(p.strOrNull("photo"),Modifier.size(52.dp))},modifier=Modifier.clickable{selected=p.str("id")})
+                val id=p.str("id")
+                val name=p.str("displayName")
+                ListItem(
+                    headlineContent={Text(name,fontWeight=FontWeight.Bold)},
+                    supportingContent=detail?.let{{Text(it,maxLines=2)}},
+                    leadingContent={StatusRingAvatar(p.strOrNull("photo"),id in statusOwners,"View status for $name"){onStatus(id)}},
+                    modifier=Modifier.clickable{onProfile(id)}
+                )
             }
         }
     }

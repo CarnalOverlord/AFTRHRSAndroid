@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.ktor.http.HttpMethod
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import za.co.aftrhrs.data.ApiClient
@@ -38,7 +39,7 @@ private data class StatusRow(val id: String, val owner: String, val text: String
 private val statusReactions = listOf("👍", "❤️", "🔥", "🤮", "👎")
 
 @Composable
-internal fun StatusCenterScreen(initialOwnerId: String? = null, onClose: () -> Unit) {
+internal fun StatusCenterScreen(initialOwnerId: String? = null, onClose: () -> Unit, viewerOnly: Boolean = false) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var mine by remember { mutableStateOf(listOf<StatusRow>()) }
@@ -63,10 +64,12 @@ internal fun StatusCenterScreen(initialOwnerId: String? = null, onClose: () -> U
             val o = e.jsonObject
             StatusRow(o["id"]?.jsonPrimitive?.content ?: return@mapNotNull null, o["userId"]?.jsonPrimitive?.contentOrNull ?: "", o["text"]?.jsonPrimitive?.contentOrNull ?: "", o["expiresAt"]?.jsonPrimitive?.contentOrNull ?: "", 0, false, o["mediaUrl"]?.jsonPrimitive?.contentOrNull)
         }
-        val privacy = ApiClient.statusRequest("privacy").jsonObject
-        liked = privacy["liked"]?.jsonPrimitive?.booleanOrNull ?: true
-        matches = privacy["matches"]?.jsonPrimitive?.booleanOrNull ?: true
-        chats = privacy["conversations"]?.jsonPrimitive?.booleanOrNull ?: true
+        if (!viewerOnly) {
+            val privacy = ApiClient.statusRequest("privacy").jsonObject
+            liked = privacy["liked"]?.jsonPrimitive?.booleanOrNull ?: true
+            matches = privacy["matches"]?.jsonPrimitive?.booleanOrNull ?: true
+            chats = privacy["conversations"]?.jsonPrimitive?.booleanOrNull ?: true
+        }
     }
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) scope.launch {
@@ -87,12 +90,16 @@ internal fun StatusCenterScreen(initialOwnerId: String? = null, onClose: () -> U
                 viewerStatuses = others.filter { it.owner == initialOwnerId }
                 viewerIndex = 0
                 selected = viewerStatuses.firstOrNull()
+                if (viewerOnly && selected == null) error = "This status is no longer available."
                 viewerStatuses.firstOrNull()?.let { ApiClient.statusRequest("${it.id}/view", HttpMethod.Post, buildJsonObject {}) }
             }
-        }.onFailure { error = it.message }
+        }.onFailure {
+            if (it is CancellationException) throw it
+            error = it.message ?: "Could not load status."
+        }
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF17131D)).padding(16.dp)) {
+    if (!viewerOnly) Column(Modifier.fillMaxSize().background(Color(0xFF17131D)).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Statuses", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
             IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close statuses", tint = Color.White) }
@@ -137,8 +144,17 @@ internal fun StatusCenterScreen(initialOwnerId: String? = null, onClose: () -> U
             }, onDelete = null) }
         }
     }
+    val closeViewer: () -> Unit = { if (viewerOnly) onClose() else selected = null }
+    if (viewerOnly && selected == null) {
+        AlertDialog(
+            onDismissRequest = onClose,
+            title = { Text("Status") },
+            text = { Text(error ?: "Loading status…") },
+            confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        )
+    }
     selected?.let { status ->
-        Dialog(onDismissRequest = { selected = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Dialog(onDismissRequest = closeViewer, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 if (status.mediaUrl?.let { it.endsWith(".mp4", true) || it.endsWith(".mov", true) || it.endsWith(".webm", true) } == true) {
                     key(status.id) {
@@ -158,7 +174,17 @@ internal fun StatusCenterScreen(initialOwnerId: String? = null, onClose: () -> U
                         AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(ApiClient.mediaUrl(media)).httpHeaders(ApiClient.imageHeaders()).build(), contentDescription = "Status media", modifier = Modifier.fillMaxWidth().fillMaxHeight(0.78f).align(Alignment.Center))
                     }
                 }
-                IconButton(onClick = { selected = null }, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                Box(Modifier.fillMaxSize().padding(bottom = 132.dp).clickable {
+                    val next = viewerIndex + 1
+                    if (next >= viewerStatuses.size) closeViewer() else {
+                        viewerIndex = next
+                        selected = viewerStatuses[next]
+                        if (!viewerStatuses[next].mine) scope.launch {
+                            runCatching { ApiClient.statusRequest("${viewerStatuses[next].id}/view", HttpMethod.Post, buildJsonObject {}) }
+                        }
+                    }
+                })
+                IconButton(onClick = closeViewer, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
                     Icon(Icons.Default.Close, "Close status", tint = Color.White)
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC17131D)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -171,16 +197,6 @@ internal fun StatusCenterScreen(initialOwnerId: String? = null, onClose: () -> U
                         }
                     }
                 }
-                Box(Modifier.fillMaxSize().padding(bottom = 132.dp).clickable {
-                    val next = viewerIndex + 1
-                    if (next >= viewerStatuses.size) selected = null else {
-                        viewerIndex = next
-                        selected = viewerStatuses[next]
-                        if (!viewerStatuses[next].mine) scope.launch {
-                            runCatching { ApiClient.statusRequest("${viewerStatuses[next].id}/view", HttpMethod.Post, buildJsonObject {}) }
-                        }
-                    }
-                })
             }
         }
     }

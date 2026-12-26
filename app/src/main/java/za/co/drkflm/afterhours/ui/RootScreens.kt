@@ -424,7 +424,14 @@ private fun MainTabs(vm: AppViewModel, lockEnabled: Boolean, setLock: (Boolean) 
         Box(Modifier.padding(padding)) {
             when (tab) {
                 0 -> DiscoverScreen(vm)
-                1 -> LikesScreen(vm) { ownerId -> statusOwnerId = ownerId; showStatuses = true }
+                1 -> {
+                    // Present the viewer on top of Likes, keeping its selected sub-tab intact.
+                    var likesStatusOwnerId by remember { mutableStateOf<String?>(null) }
+                    LikesScreen(vm) { ownerId -> likesStatusOwnerId = ownerId }
+                    likesStatusOwnerId?.let { ownerId ->
+                        StatusCenterScreen(initialOwnerId = ownerId, onClose = { likesStatusOwnerId = null }, viewerOnly = true)
+                    }
+                }
                 2 -> if (showStatuses) StatusCenterScreen(initialOwnerId = statusOwnerId, onClose = { showStatuses = false; statusOwnerId = null }) else Box(Modifier.fillMaxSize()) { InboxScreen(vm, chatsReselect) { ownerId -> statusOwnerId = ownerId; showStatuses = true }; Box(
                     Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp).size(44.dp).clickable { showStatuses = true },
                     contentAlignment = Alignment.Center
