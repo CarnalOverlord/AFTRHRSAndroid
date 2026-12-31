@@ -28,6 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import io.ktor.http.HttpMethod
 import za.co.aftrhrs.AppViewModel
 import za.co.aftrhrs.data.ApiClient
@@ -42,6 +45,8 @@ fun MemberReportDialog(
     conversationId: String? = null,
     groupId: String? = null,
     blockAfterReport: Boolean = false,
+    contentType: String? = null,
+    contentId: String? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -114,13 +119,18 @@ fun MemberReportDialog(
                         vm.runTask {
                             var reportAccepted = false
                             try {
-                                ApiClient.request(
+                                val result = ApiClient.request(
                                     "reports",
                                     HttpMethod.Post,
-                                    ReportContract.request(memberId, reason, details, conversationId, groupId),
-                                )
+                                    ReportContract.request(memberId, reason, details, conversationId, groupId, contentType, contentId),
+                                ).jsonObject
                                 reportAccepted = true
                                 if (blockAfterReport) ApiClient.request("blocks", HttpMethod.Post, za.co.aftrhrs.data.obj("userId" to memberId))
+                                if (ReportContract.isChildSafety(reason)) {
+                                    confirmation = if (result["subjectSuspended"]?.jsonPrimitive?.booleanOrNull == true)
+                                        "Your child safety report has been submitted. The reported account is suspended while the AFTRHRS safety team reviews the case."
+                                    else "Your child safety report has been submitted to the AFTRHRS safety team for review."
+                                }
                                 submitted = true
                             } catch (e: Exception) {
                                 if (reportAccepted) {

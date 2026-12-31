@@ -31,6 +31,8 @@ object ReportContract {
         details: String,
         conversationId: String? = null,
         groupId: String? = null,
+        contentType: String? = null,
+        contentId: String? = null,
     ): JsonObject {
         require(userId.isNotBlank()) { "A reported member is required." }
         require(reason in ordinaryReasons + childSafetyReasons) { "Select a supported reporting reason." }
@@ -44,6 +46,8 @@ object ReportContract {
             details.trim().takeIf { it.isNotEmpty() }?.let { put("details", it) }
             conversationId?.takeIf { it.isNotBlank() }?.let { put("conversationId", it) }
             groupId?.takeIf { it.isNotBlank() }?.let { put("groupId", it) }
+            contentType?.takeIf { it.isNotBlank() }?.let { put("contentType", it) }
+            contentId?.takeIf { it.isNotBlank() }?.let { put("contentId", it) }
         }
     }
 }

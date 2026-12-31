@@ -461,6 +461,8 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
     val isOwnProfile=vm.user.value?.str("id")==id
     var safety by remember{mutableStateOf(false)}
     var reportWithBlock by remember(id){mutableStateOf<Boolean?>(null)}
+    var reportContentType by remember(id){mutableStateOf("PROFILE")}
+    var reportContentId by remember(id){mutableStateOf<String?>(null)}
     var liked by remember(id){mutableStateOf(false)}
     var liking by remember(id){mutableStateOf(false)}
     var crushed by remember(id){mutableStateOf(false)}
@@ -470,9 +472,11 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
     if(fullScreenPhoto>=0){
         BackHandler{fullScreenPhoto=-1}
         androidx.compose.ui.window.Dialog(onDismissRequest={fullScreenPhoto=-1},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
+            val selectedPhoto=p?.array("photos")?.mapNotNull{it as? JsonObject}?.filter{profilePhotoPath(it.strOrNull("url"))!=null}?.getOrNull(fullScreenPhoto)
             Box(Modifier.fillMaxSize().background(Color.Black).clickable{fullScreenPhoto=-1},contentAlignment=Alignment.Center){
-                ProtectedMediaImage(authenticatedImageModel(profilePhotoPath(p?.array("photos")?.filter{profilePhotoPath((it as? JsonObject)?.strOrNull("url"))!=null}?.getOrNull(fullScreenPhoto)?.jsonObject?.strOrNull("url"))),"Profile photo",Modifier.fillMaxSize().padding(12.dp),contentScale=ContentScale.Fit)
+                ProtectedMediaImage(authenticatedImageModel(profilePhotoPath(selectedPhoto?.strOrNull("url"))),"Profile photo",Modifier.fillMaxSize().padding(12.dp),contentScale=ContentScale.Fit)
                 IconButton({fullScreenPhoto=-1},Modifier.align(Alignment.TopEnd).padding(12.dp).background(Color.Black.copy(alpha=.55f),CircleShape)){Icon(Icons.Default.Close,"Close full screen photo",tint=Color.White)}
+                if(!isOwnProfile&&selectedPhoto!=null)Button(onClick={reportContentType="PROFILE_PHOTO";reportContentId=selectedPhoto.strOrNull("id");fullScreenPhoto=-1;reportWithBlock=false},modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=30.dp)){Icon(Icons.Default.Report,null);Text(" Report this image")}
             }
         }
     }
@@ -547,7 +551,7 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
                     "PrEP" to profile.publicString("prepStatus")
                 ))
                 profile.objectOrNull("socialLinks")?.let { links -> ProfileSocialLinksSection(links){destination->runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,destination.uri))}.onFailure{vm.error.value="Unable to open this social link."}} }
-                TextButton({safety=true},Modifier.align(Alignment.CenterHorizontally)){Text("Block or report",color=Color(0xFFFFB4AB))}
+        TextButton({reportContentType="PROFILE";reportContentId=null;safety=true},Modifier.align(Alignment.CenterHorizontally)){Text("Block or report",color=Color(0xFFFFB4AB))}
             }
         }
     }
@@ -570,6 +574,8 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
             conversationId = reportConversationId,
             groupId = reportGroupId,
             blockAfterReport = blockAfterReport,
+            contentType = reportContentType,
+            contentId = reportContentId,
             onDismiss = { reportWithBlock = null },
         )
     }
@@ -763,6 +769,9 @@ private fun conversationPreview(c:JsonObject):String { val m=c.objectOrNull("las
     var messages by remember{mutableStateOf<JsonArray>(JsonArray(emptyList()))}
     var viewedProfile by remember{mutableStateOf<String?>(null)}
     var reportOpen by remember(id){mutableStateOf(false)}
+    var reportContentType by remember(id){mutableStateOf("CHAT")}
+    var reportContentId by remember(id){mutableStateOf<String?>(null)}
+    var openedQuickieMessage by remember(id){mutableStateOf<JsonObject?>(null)}
     var replyingTo by remember { mutableStateOf<JsonObject?>(null) }
     var attach by remember{mutableStateOf(false)}
     var pendingChatPhotos by remember(id){mutableStateOf<List<Uri>>(emptyList())}
@@ -775,6 +784,7 @@ private fun conversationPreview(c:JsonObject):String { val m=c.objectOrNull("las
     var myMediaQuickie by remember{mutableStateOf(false)}
     var chooseGallery by remember{mutableStateOf(false)}
     var openedGallery by remember{mutableStateOf<JsonObject?>(null)}
+    var openedGalleryOwnerId by remember{mutableStateOf<String?>(null)}
     var quickiePicker by remember { mutableStateOf(false) }
     var openedQuickie by remember { mutableStateOf<Pair<ByteArray,String>?>(null) }
     val listState=rememberLazyListState()
@@ -865,7 +875,7 @@ private fun conversationPreview(c:JsonObject):String { val m=c.objectOrNull("las
             Avatar(other?.strOrNull("photo"),Modifier.size(46.dp).clickable { viewedProfile=other?.strOrNull("userId")?:other?.strOrNull("id") })
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Text(other?.str("displayName")?:"Chat",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis);if(pulseExpiresAt?.let{pulseRemainingSeconds(it,pulseClock,0L)>0}==true)Icon(Icons.Default.GraphicEq,"Active Pulse",tint=Electric,modifier=Modifier.size(20.dp))};other?.strOrNull("distance").visibleProfileValue()?.let{Text(it,color=Lavender,style=MaterialTheme.typography.bodySmall)};Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Box(Modifier.size(8.dp).background(if(other?.bool("online")==true)Color(0xFF43D17A)else Color.Gray,CircleShape));Text(if(other?.bool("online")==true)"Online" else "Offline",color=Muted,style=MaterialTheme.typography.bodySmall)}}
-            IconButton(onClick={safety=true},enabled=!other?.strOrNull("userId").isNullOrBlank() || !other?.strOrNull("id").isNullOrBlank()){Icon(Icons.Default.Flag,"Chat safety options",tint=Color(0xFFFFB4AB))}
+    IconButton(onClick={reportContentType="CHAT";reportContentId=null;safety=true},enabled=!other?.strOrNull("userId").isNullOrBlank() || !other?.strOrNull("id").isNullOrBlank()){Icon(Icons.Default.Flag,"Chat safety options",tint=Color(0xFFFFB4AB))}
         }
         val streakStatus=chatStreak?.strOrNull("status")
         if(requestStatus!="REQUESTED"&&(streakStatus=="active"||streakStatus=="approaching")){
@@ -911,6 +921,7 @@ private fun conversationPreview(c:JsonObject):String { val m=c.objectOrNull("las
                     canSeeReadReceipts = vm.entitlements.value?.bool("readReceipts") == true, // Server also filters reads by entitlement and recipient privacy.
                     openGallery = { galleryId ->
                         vm.runTask {
+                            openedGalleryOwnerId = messages.firstOrNull { it.jsonObject.str("body") == "GALLERY_SHARE:$galleryId" }?.jsonObject?.strOrNull("senderId")
                             openedGallery = ApiClient.request("private-galleries/$galleryId/view").jsonObject
                         }
                     },
@@ -918,6 +929,7 @@ private fun conversationPreview(c:JsonObject):String { val m=c.objectOrNull("las
                         vm.runTask {
                             val media = ApiClient.openOnce(id, messageId)
                             openedQuickie = media
+                            openedQuickieMessage = messages.firstOrNull { it.jsonObject.str("id") == messageId }?.jsonObject
                             load()
                         }
                     },
@@ -925,7 +937,8 @@ private fun conversationPreview(c:JsonObject):String { val m=c.objectOrNull("las
                     react = { message, emoji -> vm.runTask {
                         ApiClient.request("conversations/$id/messages/${message.str("id")}/reactions",HttpMethod.Post,buildJsonObject{put("emoji",emoji)})
                         load()
-                    } }
+                    } },
+                    report = { message -> if(message.str("senderId")!=vm.user.value?.str("id")){reportContentType="CHAT_MESSAGE";reportContentId=message.str("id");reportOpen=true} }
                 )
             }
         }
@@ -1000,15 +1013,15 @@ private fun conversationPreview(c:JsonObject):String { val m=c.objectOrNull("las
     if(voiceNoteComposer)VoiceNoteComposerDialog(dismiss={voiceNoteComposer=false},send={file->ApiClient.upload("conversations/$id/voice-notes",file,"audio");runCatching{load()}.discard()})
     if(reportOpen){
         val subjectId=other?.strOrNull("userId")?:other?.strOrNull("id").orEmpty()
-        MemberReportDialog(vm,subjectId,other?.strOrNull("displayName")?:"member",conversationId=id,onDismiss={reportOpen=false})
+        MemberReportDialog(vm,subjectId,other?.strOrNull("displayName")?:"member",conversationId=id,contentType=reportContentType,contentId=reportContentId,onDismiss={reportOpen=false})
     }
     if(cameraChoice)AlertDialog(onDismissRequest={cameraChoice=false},title={Text("Camera Photo or Video")},text={Column{TextButton(onClick={startCamera(false)}){Text("Take photo")};TextButton(onClick={startCamera(true)}){Text("Record video")}}},confirmButton={TextButton(onClick={cameraChoice=false}){Text("Cancel")}})
     if(mediaChoice)AlertDialog(onDismissRequest={mediaChoice=false},title={Text("Photo or Video")},text={Column{TextButton(onClick={mediaChoice=false;photoPicker.launch("image/*")}){Text("Choose photos")};TextButton(onClick={mediaChoice=false;videoPicker.launch("video/*")}){Text("Choose video")}}},confirmButton={TextButton(onClick={mediaChoice=false}){Text("Cancel")}})
     if(myMediaOpen)ChatLibraryPicker(vm=vm,dismiss={myMediaOpen=false},quickie=myMediaQuickie,select={photoId->myMediaOpen=false;vm.runTask{ApiClient.request("conversations/$id/${if(myMediaQuickie)"library-quickie" else "library-images"}",HttpMethod.Post,obj("photoId" to photoId));load()}})
     if(chooseGallery)PrivateGalleryPicker(vm,{chooseGallery=false}){gallery->chooseGallery=false;val userId=other?.strOrNull("userId")?:other?.strOrNull("id");if(userId==null)vm.error.value="This member could not be identified." else vm.runTask{ApiClient.request("private-galleries/${gallery.str("id")}/access",HttpMethod.Post,obj("userId" to userId));load()}}
-    openedGallery?.let{SharedGalleryViewer(it,vm){openedGallery=null}}
+    openedGallery?.let{SharedGalleryViewer(it,vm,openedGalleryOwnerId){openedGallery=null;openedGalleryOwnerId=null}}
     if(quickiePicker) AlertDialog(onDismissRequest={quickiePicker=false},title={Text("Quickie 😈")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("One look. Then it\u0027s gone.");TextButton(onClick={startQuickieCapture(false)}){Icon(Icons.Default.PhotoCamera,null);Text(" Take photo")};TextButton(onClick={startQuickieCapture(true)}){Icon(Icons.Default.Videocam,null);Text(" Record video")};HorizontalDivider();TextButton(onClick={quickiePicker=false;quickiePhotoPicker.launch("image/*")}){Text("Choose photo from gallery")};TextButton(onClick={quickiePicker=false;quickieVideoPicker.launch("video/*")}){Text("Choose video from gallery")};HorizontalDivider();TextButton(onClick={quickiePicker=false;myMediaQuickie=true;myMediaOpen=true}){Icon(Icons.Default.Collections,null);Text(" Choose from My Media")}}},confirmButton={},dismissButton={TextButton(onClick={quickiePicker=false}){Text("Cancel")}})
-    openedQuickie?.let { media -> QuickieViewer(media,dismiss={openedQuickie=null}) }
+    openedQuickie?.let { media -> QuickieViewer(media,dismiss={openedQuickie=null},onReport={val message=openedQuickieMessage;openedQuickie=null;if(message!=null&&message.str("senderId")!=vm.user.value?.str("id")){reportContentType="CHAT_MESSAGE";reportContentId=message.str("id");reportOpen=true}}) }
     if(safety)AlertDialog(onDismissRequest={safety=false},title={Text("Safety actions")},text={Text("Block this member or submit a report.")},confirmButton={Column{
         TextButton(onClick={safety=false;vm.runTask{ApiClient.request("blocks",HttpMethod.Post,obj("userId" to (other?.strOrNull("userId")?:other?.str("id"))));back();vm.error.value="Member blocked."}}){Text("Block")}
         TextButton(onClick={safety=false;blockAfterReport=false;reportOpen=true}){Text("Report")}
@@ -1023,7 +1036,7 @@ private fun replySnippet(m:JsonObject):String = when {
     m.str("body").startsWith("LOCATION:") -> "Shared location"
     else -> m.str("body").take(120)
 }
-@Composable private fun MessageBubble(m:JsonObject,me:String?,canSeeReadReceipts:Boolean=false,openGallery:(String)->Unit={},openOnce:(String)->Unit={},reply:(JsonObject)->Unit={},react:(JsonObject,String)->Unit={_,_->}){
+@Composable private fun MessageBubble(m:JsonObject,me:String?,canSeeReadReceipts:Boolean=false,openGallery:(String)->Unit={},openOnce:(String)->Unit={},reply:(JsonObject)->Unit={},react:(JsonObject,String)->Unit={_,_->},report:(JsonObject)->Unit={}){
     val mine=m.str("senderId")==me
     val body=m.str("body")
     val kind=m.str("kind").uppercase()
@@ -1063,6 +1076,7 @@ private fun replySnippet(m:JsonObject):String = when {
                         Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center){
                             ProtectedMediaImage(authenticatedImageModel(body),"Full size chat image",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
                             IconButton({fullScreen=false},Modifier.align(Alignment.TopEnd).padding(16.dp)){Icon(Icons.Default.Close,"Close image",tint=Color.White)}
+                            if(!mine)TextButton(onClick={fullScreen=false;report(m)},modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=24.dp)){Icon(Icons.Default.Report,null,tint=Color.White);Text(" Report this image",color=Color.White)}
                         }
                     }
                 }
@@ -1088,6 +1102,7 @@ private fun replySnippet(m:JsonObject):String = when {
                                     setMediaController(android.widget.MediaController(ctx).apply{setAnchorView(player)})
                                 }},modifier=Modifier.fillMaxWidth().height(420.dp))
                             IconButton({fullScreen=false},Modifier.align(Alignment.TopEnd).padding(16.dp)){Icon(Icons.Default.Close,"Close video",tint=Color.White)}
+                            if(!mine)TextButton(onClick={fullScreen=false;report(m)},modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=24.dp)){Icon(Icons.Default.Report,null,tint=Color.White);Text(" Report this video",color=Color.White)}
                         }
                     }
                 }
@@ -1122,6 +1137,7 @@ private fun replySnippet(m:JsonObject):String = when {
                     HorizontalDivider()
                 }
                 DropdownMenuItem(text={Text("Reply")},onClick={menuOpen=false;reply(m)},leadingIcon={Icon(Icons.AutoMirrored.Filled.Reply,null)})
+                if(!mine)DropdownMenuItem(text={Text("Report this message")},onClick={menuOpen=false;report(m)},leadingIcon={Icon(Icons.Default.Report,null)})
             }
             Text(chatMessageTimestamp(m.str("createdAt")), color=Muted, style=MaterialTheme.typography.labelSmall, modifier=Modifier.align(Alignment.End).padding(top=4.dp))
             if(mine){
@@ -1137,7 +1153,7 @@ private fun replySnippet(m:JsonObject):String = when {
         }
     }
 }
-@Composable private fun QuickieViewer(media:Pair<ByteArray,String>,dismiss:()->Unit,quickie:Boolean=true){
+@Composable private fun QuickieViewer(media:Pair<ByteArray,String>,dismiss:()->Unit,quickie:Boolean=true,onReport:(()->Unit)?=null){
     val context=LocalContext.current
     val dialogWindow=(LocalView.current.parent as? DialogWindowProvider)?.window
     DisposableEffect(dialogWindow,quickie){
@@ -1158,6 +1174,7 @@ private fun replySnippet(m:JsonObject):String = when {
                 else Text("Unable to display this media.",color=Muted)
             }
             if(quickie)Text("One look. Then it's gone.",color=Muted)
+            onReport?.let { TextButton(onClick=it){Icon(Icons.Default.Report,null);Text(if(video)"Report this video" else "Report this image")} }
             TextButton(onClick=dismiss){Text("Close")}
         }
     }
@@ -1194,13 +1211,15 @@ private fun replySnippet(m:JsonObject):String = when {
     }
 }
 
-@Composable private fun SharedGalleryViewer(gallery:JsonObject,vm:AppViewModel,dismiss:()->Unit){
+@Composable private fun SharedGalleryViewer(gallery:JsonObject,vm:AppViewModel,ownerId:String?=null,dismiss:()->Unit){
     val context=LocalContext.current
     val activity=context as? Activity
     val galleryId=gallery.str("id")
+    val reportOwnerId=ownerId?:gallery.strOrNull("ownerId")
     val scope=rememberCoroutineScope()
     var captureHandled by remember(galleryId){mutableStateOf(false)}
     var fullScreenPhoto by remember(galleryId){mutableIntStateOf(-1)}
+    var reportPhotoId by remember(galleryId){mutableStateOf<String?>(null)}
     val onCapture=rememberUpdatedState {
         if(!captureHandled && galleryId.isNotBlank()){
             captureHandled=true
@@ -1246,7 +1265,12 @@ private fun replySnippet(m:JsonObject):String = when {
         if(photos.isEmpty())Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("This Vault has no photos.",color=Muted)}
         else LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
             items(photos.size,key={index->photos[index].jsonObject.str("id")}){index->
-                ProtectedMediaImage(authenticatedImageModel(photos[index].jsonObject.strOrNull("url")),"Vault photo ${index+1}",Modifier.fillMaxWidth().heightIn(min=220.dp,max=520.dp).clip(RoundedCornerShape(16.dp)).background(Raised).clickable{fullScreenPhoto=index},contentScale=ContentScale.Fit)
+                val photo=photos[index].jsonObject
+                if(photo.bool("contentLocked"))Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Raised).padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    Icon(Icons.Default.VisibilityOff,null,tint=Lavender);Text("Sensitive photo hidden",color=Color.White,fontWeight=FontWeight.Bold)
+                    Text("Change your sensitive media choice to view this Vault photo.",color=Muted)
+                    TextButton(onClick={vm.runTask{runCatching{ApiClient.request("media-consent/link",HttpMethod.Post).jsonObject.str("url")}.onSuccess{PublicLinks.open(context,it){vm.error.value="Unable to open the AFTRHRS website."}}.onFailure{vm.error.value=it.message?:"Unable to open the AFTRHRS website."}}}){Text("Review media preference")}
+                }else ProtectedMediaImage(authenticatedImageModel(photo.strOrNull("url")),"Vault photo ${index+1}",Modifier.fillMaxWidth().heightIn(min=220.dp,max=520.dp).clip(RoundedCornerShape(16.dp)).background(Raised).clickable{fullScreenPhoto=index},contentScale=ContentScale.Fit)
             }
         }
     }
@@ -1254,16 +1278,31 @@ private fun replySnippet(m:JsonObject):String = when {
         val index=fullScreenPhoto
         androidx.compose.ui.window.Dialog(onDismissRequest={fullScreenPhoto=-1},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
             Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center){
-                ProtectedMediaImage(authenticatedImageModel(photosImageUrl(gallery,index)),"Full-screen Vault photo",Modifier.fillMaxSize().padding(12.dp),contentScale=ContentScale.Fit)
+                val selectedPhoto=gallery.array("photos").getOrNull(index)?.jsonObject
+                if(selectedPhoto?.bool("contentLocked")==true)Column(Modifier.align(Alignment.Center).padding(32.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Icon(Icons.Default.VisibilityOff,null,tint=Lavender);Text("Sensitive photo hidden",color=Color.White,fontWeight=FontWeight.Bold)
+                    Text("Change your sensitive media choice to view this Vault photo.",color=Muted)
+                    TextButton(onClick={vm.runTask{runCatching{ApiClient.request("media-consent/link",HttpMethod.Post).jsonObject.str("url")}.onSuccess{PublicLinks.open(context,it){vm.error.value="Unable to open the AFTRHRS website."}}.onFailure{vm.error.value=it.message?:"Unable to open the AFTRHRS website."}}}){Text("Review media preference")}
+                }else ProtectedMediaImage(authenticatedImageModel(photosImageUrl(gallery,index)),"Full-screen Vault photo",Modifier.fillMaxSize().padding(12.dp),contentScale=ContentScale.Fit)
                 IconButton({fullScreenPhoto=-1},Modifier.align(Alignment.TopEnd).padding(12.dp).background(Color.Black.copy(alpha=.62f),CircleShape)){Icon(Icons.Default.Close,"Close full-screen photo",tint=Color.White)}
                 if(gallery.array("photos").size>1){
                     IconButton({fullScreenPhoto=(index-1+gallery.array("photos").size)%gallery.array("photos").size},Modifier.align(Alignment.CenterStart).padding(8.dp).background(Color.Black.copy(alpha=.55f),CircleShape)){Icon(Icons.Default.ChevronLeft,"Previous photo",tint=Color.White)}
                     IconButton({fullScreenPhoto=(index+1)%gallery.array("photos").size},Modifier.align(Alignment.CenterEnd).padding(8.dp).background(Color.Black.copy(alpha=.55f),CircleShape)){Icon(Icons.Default.ChevronRight,"Next photo",tint=Color.White)}
                 }
+                if(reportOwnerId!=null && reportOwnerId!=vm.user.value?.str("id"))TextButton(onClick={
+                    reportPhotoId=gallery.array("photos").getOrNull(index)?.jsonObject?.strOrNull("id")
+                    fullScreenPhoto=-1
+                },modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=54.dp)){
+                    Icon(Icons.Default.Report,null,tint=Color.White);Text(" Report this image",color=Color.White)
+                }
                 Text("${index+1} / ${gallery.array("photos").size}",Modifier.align(Alignment.BottomCenter).padding(bottom=24.dp).background(Color.Black.copy(alpha=.55f),RoundedCornerShape(20.dp)).padding(horizontal=12.dp,vertical=6.dp),color=Color.White)
             }
         }
     }
+    reportPhotoId?.let { photoId -> MemberReportDialog(
+        vm, reportOwnerId ?: "", "Vault owner", contentType="GALLERY_PHOTO", contentId=photoId,
+        onDismiss={reportPhotoId=null},
+    ) }
 }
 
 private fun photosImageUrl(gallery:JsonObject,index:Int):String?=gallery.array("photos").getOrNull(index)?.jsonObject?.strOrNull("url")
@@ -1506,6 +1545,9 @@ private val groupBubblePalette = listOf(
     var reportTargetId by remember(id){mutableStateOf<String?>(null)}
     var groupSafetyChoiceOpen by remember(id){mutableStateOf(false)}
     var groupBlockAfterReport by remember(id){mutableStateOf(false)}
+    var groupReportContentType by remember(id){mutableStateOf("CHAT")}
+    var groupReportContentId by remember(id){mutableStateOf<String?>(null)}
+    var openedGroupMediaMessage by remember(id){mutableStateOf<JsonObject?>(null)}
     var openedGallery by remember{mutableStateOf<JsonObject?>(null)}
     var openedGroupMedia by remember{mutableStateOf<Pair<ByteArray,String>?>(null)}
     var openedGroupQuickie by remember{mutableStateOf(false)}
@@ -1622,7 +1664,7 @@ private val groupBubblePalette = listOf(
                                         Text("Hidden by your current choice. Update it on the AFTRHRS website, then return here.",color=Color.White)
                                     }
                                     m.bool("viewOnce")->Text(if(mine)"Quickie 😈 sent" else "Quickie 😈 · View once",color=Color.White)
-                                    m.str("kind").uppercase() in setOf("IMAGE","GIF","VIDEO")->Row(Modifier.fillMaxWidth().clickable(enabled=!(m.bool("viewOnce")&&(mine||m.bool("opened")))){vm.runTask{openedGroupMedia=ApiClient.groupMedia(id,m.str("id"));openedGroupQuickie=m.bool("viewOnce");if(m.bool("viewOnce"))load()}},verticalAlignment=Alignment.CenterVertically){Icon(if(m.str("kind").uppercase()=="VIDEO")Icons.Default.PlayCircle else Icons.Default.Photo,null,tint=Color.White);Spacer(Modifier.width(8.dp));Text(when{m.bool("viewOnce")&&mine->"Quickie 😈 sent · One view";m.bool("viewOnce")&&m.bool("opened")->"Quickie 😈 already opened";m.bool("viewOnce")->"Quickie 😈 · Tap to view once";m.str("kind").uppercase()=="VIDEO"->"Tap to view video";else->"Tap to view photo"},color=Color.White)}
+                                    m.str("kind").uppercase() in setOf("IMAGE","GIF","VIDEO")->Row(Modifier.fillMaxWidth().clickable(enabled=!(m.bool("viewOnce")&&(mine||m.bool("opened")))){vm.runTask{openedGroupMedia=ApiClient.groupMedia(id,m.str("id"));openedGroupMediaMessage=m;openedGroupQuickie=m.bool("viewOnce");if(m.bool("viewOnce"))load()}},verticalAlignment=Alignment.CenterVertically){Icon(if(m.str("kind").uppercase()=="VIDEO")Icons.Default.PlayCircle else Icons.Default.Photo,null,tint=Color.White);Spacer(Modifier.width(8.dp));Text(when{m.bool("viewOnce")&&mine->"Quickie 😈 sent · One view";m.bool("viewOnce")&&m.bool("opened")->"Quickie 😈 already opened";m.bool("viewOnce")->"Quickie 😈 · Tap to view once";m.str("kind").uppercase()=="VIDEO"->"Tap to view video";else->"Tap to view photo"},color=Color.White)}
                                     else->SelectionContainer { Text(m.str("body"),color=Color.White) }
                                 }
                             }
@@ -1652,6 +1694,7 @@ private val groupBubblePalette = listOf(
                                     HorizontalDivider()
                                 }
                                 DropdownMenuItem(text={Text("Reply")},onClick={groupMenuOpen=null;replyingTo=m})
+                                if(!mine)DropdownMenuItem(text={Text("Report this message")},onClick={groupMenuOpen=null;reportTargetId=sender;groupSafetyChoiceOpen=false;groupBlockAfterReport=false;groupReportContentType="CHAT_MESSAGE";groupReportContentId=m.str("id")})
                             }
                             Text(chatMessageTimestamp(m.str("createdAt")), color=Muted, style=MaterialTheme.typography.labelSmall, modifier=Modifier.align(Alignment.End).padding(top=4.dp))
                             if(mine) {
@@ -1759,7 +1802,7 @@ private val groupBubblePalette = listOf(
             }},
             dismissButton={TextButton(onClick={groupSafetyChoiceOpen=false;reportTargetId=null}){Text("Cancel")}},
         )
-        else MemberReportDialog(vm,subjectId,subjectName,groupId=id,blockAfterReport=groupBlockAfterReport,onDismiss={reportTargetId=null;groupBlockAfterReport=false})
+        else MemberReportDialog(vm,subjectId,subjectName,groupId=id,blockAfterReport=groupBlockAfterReport,contentType=groupReportContentType,contentId=groupReportContentId,onDismiss={reportTargetId=null;groupBlockAfterReport=false;groupReportContentType="CHAT";groupReportContentId=null})
     }
     if(confirmLeave)AlertDialog(
         onDismissRequest={if(!leaving)confirmLeave=false},
@@ -1773,7 +1816,7 @@ private val groupBubblePalette = listOf(
         }finally{leaving=false}}}},enabled=!leaving){Text(if(leaving){if(deleteGroupInstead)"Deleting..." else "Leaving..."}else{if(deleteGroupInstead)"Delete group" else "Leave group"},color=Color(0xFFFF777E))}}
     )
     openedGallery?.let{SharedGalleryViewer(it,vm){openedGallery=null}}
-    openedGroupMedia?.let{media->QuickieViewer(media,{openedGroupMedia=null},quickie=openedGroupQuickie)}
+    openedGroupMedia?.let{media->QuickieViewer(media,dismiss={openedGroupMedia=null},quickie=openedGroupQuickie,onReport={val message=openedGroupMediaMessage;openedGroupMedia=null;if(message!=null&&message.str("senderId")!=me){reportTargetId=message.str("senderId");groupSafetyChoiceOpen=false;groupBlockAfterReport=false;groupReportContentType="CHAT_MESSAGE";groupReportContentId=message.str("id")}})}
     if(groupAttachments)AlertDialog(onDismissRequest={groupAttachments=false},title={Text("Share with group")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         TextButton(onClick={groupAttachments=false;groupUploadQuickie=false;groupMediaPicker.launch("image/*")}){Icon(Icons.Default.PhotoLibrary,null);Text(" Send photo")}
         TextButton(onClick={groupAttachments=false;groupUploadQuickie=false;groupMediaPicker.launch("video/*")}){Icon(Icons.Default.Videocam,null);Text(" Send video")}

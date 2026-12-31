@@ -12,7 +12,7 @@ The backend is authoritative for account status, adult account eligibility, opti
 
 ## Member reports
 
-`POST /api/v1/reports` accepts a reported `userId`, a supported `reason`, optional factual `details` (at most 1,000 characters), and optionally one context field: `conversationId` or `groupId`.
+`POST /api/v1/reports` accepts a reported `userId`, a supported `reason`, optional factual `details` (at most 1,000 characters), and optionally one context field: `conversationId` or `groupId`. It can also include `contentType` (`PROFILE`, `PROFILE_PHOTO`, `CHAT`, `CHAT_MESSAGE`, `STATUS`, `GALLERY_PHOTO`) and `contentId` for an exact item. The backend validates that the item belongs to the reported member and is accessible to the reporter.
 
 Supported reasons:
 
@@ -26,7 +26,7 @@ Supported reasons:
 - `Child sexual abuse material (CSAM)`
 - `Grooming or sexual solicitation of a minor`
 
-The client does not upload evidence. Child-safety guidance tells reporters not to download, screenshot, copy, forward or attach suspected abusive material, and to contact local emergency services or police for immediate danger. The app displays success only after the API accepts the report.
+The client does not upload evidence. Child-safety reasons open or link a restricted investigation and immediately suspend a regular member account, revoke active sessions, and return `automaticSuspension` and `subjectSuspended`. The admin team then reviews the report and decides the case outcome. Child-safety guidance tells reporters not to download, screenshot, copy, forward or attach suspected abusive material, and to contact local emergency services or police for immediate danger. The app displays success only after the API accepts the report.
 
 Direct-chat reports include `conversationId`; group reports target a selected member and include `groupId`. Pulse currently has no report-context field, so its report action sends a member-level report. Spotlight opens the existing profile report flow.
 
