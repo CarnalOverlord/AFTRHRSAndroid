@@ -1909,7 +1909,110 @@ private val groupBubblePalette = listOf(
 
 
 
-@Composable fun MeScreen(vm:AppViewModel,lockEnabled:Boolean,setLock:(Boolean)->Unit,openPremium:()->Unit){val context=LocalContext.current;fun openLegal(url:String){PublicLinks.open(context,url){vm.error.value="Unable to open this page."}};val u=vm.user.value;val profile=u?.objectOrNull("profile");fun contactSupport(){val username=profile?.str("displayName")?.takeIf{it.isNotBlank()}?:"Not available";val packageInfo=context.packageManager.getPackageInfo(context.packageName,0);val appVersion=packageInfo.versionName?:"Unknown";val appBuild=androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageInfo).toString();val body="Hi AFTRHRS Support,\n\nComments:\n\n\n--- Device information ---\nUsername: $username\nDevice type: ${Build.MANUFACTURER} ${Build.MODEL}\nApp version: $appVersion ($appBuild)";val intent=Intent(Intent.ACTION_SENDTO,"mailto:support@aftrhrs.co.za".toUri()).putExtra(Intent.EXTRA_SUBJECT,"AFTRHRS app support").putExtra(Intent.EXTRA_TEXT,body);runCatching{context.startActivity(intent)}.onFailure{vm.error.value="No email app is available to contact support."}};val isAdmin=u?.str("role") in setOf("ADMIN","SUPER_ADMIN");val canCustomizeIcon=vm.entitlements.value?.bool("customAppIcons") == true;val identityVerified=u?.str("verification")?.equals("APPROVED",ignoreCase=true)==true;val locationSharing=u?.objectOrNull("preference")?.bool("locationSharing")==true;var locationBusy by remember{mutableStateOf(false)};val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){grants->if(grants.values.any{it})vm.runTask{publishCurrentLocation(context);vm.refresh()}else vm.error.value="Location access is required to share your current area."};var ageAssurance by remember{mutableStateOf<JsonObject?>(null)};var ageAssuranceScreen by remember{mutableStateOf(false)};var ageCameraScreen by remember{mutableStateOf(false)};LaunchedEffect(Unit){runCatching{ApiClient.request("liveness/status").jsonObject["ageAssurance"]?.jsonObject}.onSuccess{ageAssurance=it}};var editor by remember{mutableStateOf(false)};var galleries by remember{mutableStateOf(false)};var partners by remember{mutableStateOf(false)};var appIcons by remember{mutableStateOf(false)};var privacy by remember{mutableStateOf(false)};var openBlockedMembers by remember{mutableStateOf(false)};var about by remember{mutableStateOf(false)};var profileViews by remember{mutableStateOf(false)};var adminPanel by remember{mutableStateOf(false)};var identityBadge by remember{mutableStateOf(false)};var deletePrompt by remember{mutableStateOf(false)};var deletingAccount by remember{mutableStateOf(false)};var deleteConfirmation by remember{mutableStateOf("")};var selectedProfile by remember{mutableStateOf<String?>(null)};selectedProfile?.let{ProfileScreen(vm,it){selectedProfile=null};return};if(editor){ProfileEditor(vm,{ editor=false; openPremium() }){editor=false};return};if(identityBadge){OptionalIdentityVerificationScreen(vm){identityBadge=false};return};if(profileViews){ProfileViewsScreen(vm,{profileViews=false}){id->profileViews=false;selectedProfile=id};return};if(adminPanel&&isAdmin){AdminReviewScreen(vm){adminPanel=false};return};if(ageAssuranceScreen){AgeAssuranceScreen(vm,ageAssurance,{ageAssuranceScreen=false},{ageAssuranceScreen=false;ageCameraScreen=true}){ageAssuranceScreen=false;identityBadge=true};return};if(galleries){SharedGalleries(vm){galleries=false};return};if(partners){LinkedPartners(vm,{partners=false}){id->partners=false;selectedProfile=id};return};if(appIcons){AppIconPicker(canCustomizeIcon){appIcons=false};return};if(privacy){PrivacySettings(vm,initiallyExpandBlocked=openBlockedMembers){privacy=false;openBlockedMembers=false};return};if(about){AboutAftrhrsSheet{about=false};return};Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){Header("Me","Your profile and privacy");Column(Modifier.padding(horizontal=18.dp).glassCard()){Row(verticalAlignment=Alignment.CenterVertically){Avatar(u?.array("photos")?.firstOrNull()?.let{it as? JsonObject}?.strOrNull("url"),Modifier.size(82.dp));Spacer(Modifier.width(14.dp));Column{Text(profile?.str("displayName")?.takeIf{it.isNotBlank()}?:"AFTRHRS member",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=Color.White);Text(u?.str("email").orEmpty(),color=Muted);Text(u?.str("verification").orEmpty(),color=Lavender)}}};SettingsItem(Icons.Default.Diamond,"AFTRHRS Premium","Explore membership features and benefits"){openPremium()};SettingsItem(Icons.Default.Edit,"Edit profile","Photos, bio, identity and interests"){editor=true};if(isAdmin)SettingsItem(Icons.Default.VerifiedUser,"Admin reviews","Approve or reject photos and identity submissions"){adminPanel=true};SettingsItem(if(locationSharing)Icons.Default.LocationOn else Icons.Default.LocationOff,if(locationSharing)"Location sharing is on" else "Share current area",if(locationSharing)"Live while AFTRHRS is open · tap to stop" else "Off · tap to enable"){if(!locationBusy){locationBusy=true;vm.runTask{try{if(locationSharing){ApiClient.request("location/disable",HttpMethod.Post);vm.refresh()}else if(ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED||ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED){publishCurrentLocation(context);vm.refresh()}else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION))}finally{locationBusy=false}}}};SettingsItem(Icons.Default.Security,"Privacy & safety","Visibility, requests, receipts and discovery"){privacy=true};Text("Safety & Support",Modifier.padding(start=16.dp,top=18.dp),color=Lavender,fontWeight=FontWeight.Bold);SettingsItem(Icons.Default.HealthAndSafety,"Child Safety Standards","Our commitment to protecting children"){openLegal(PublicLinks.CHILD_SAFETY_STANDARDS)};SettingsItem(Icons.Default.Report,"Report a Child Safety Concern","Report suspected underage use, exploitation or abuse"){openLegal(PublicLinks.CHILD_SAFETY_REPORT)};SettingsItem(Icons.Default.Groups,"Community Guidelines","How we keep AFTRHRS safe"){openLegal(PublicLinks.COMMUNITY_GUIDELINES)};SettingsItem(Icons.Default.Block,"Blocked Members","Manage members you have blocked"){openBlockedMembers=true;privacy=true};SettingsItem(Icons.Default.SupportAgent,"Contact Support","aftrhrs.co.za/contact"){openLegal(PublicLinks.SUPPORT)};SettingsItem(Icons.Default.Description,"Privacy Policy","aftrhrs.co.za/privacy"){openLegal(PublicLinks.PRIVACY)};Text("About AFTRHRS",Modifier.padding(start=16.dp,top=18.dp),color=Lavender,fontWeight=FontWeight.Bold);SettingsItem(Icons.Default.Info,"About AFTRHRS","Policies, app version and build"){about=true};if(!identityVerified)SettingsItem(Icons.Default.VerifiedUser,"Optional ID verification","Submit ID photos to request the verified badge"){identityBadge=true};SettingsItem(Icons.Default.Visibility,"Profile views",if(u?.str("subscription")=="PREMIUM")"See visitors from the last 7 days" else "See your 4 most recent visitors"){profileViews=true};SettingsItem(Icons.Default.Face,"App Lock",if(lockEnabled)"On" else "Off"){setLock(!lockEnabled)};SettingsItem(Icons.Default.Apps,"Discreet app icon",if(canCustomizeIcon)"Choose your home-screen icon" else "Premium feature"){appIcons=true};SettingsItem(Icons.Default.Link,"Linked partners","Invite, confirm and manage partners"){partners=true};SettingsItem(Icons.Default.VisibilityOff,"Sensitive chat media","Choose what chat photos and videos you can view"){vm.runTask{val link=ApiClient.request("media-consent/link",HttpMethod.Post).jsonObject.str("url");PublicLinks.open(context,link){vm.error.value="Unable to open the AFTRHRS website."}}};SettingsItem(Icons.Default.Collections,"My Vaults","Manage your photo vaults and shared access"){galleries=true};if(ageAssurance!=null&&ageAssurance?.strOrNull("status")!="PASSED"&&(ageAssurance?.bool("enabled")==true||ageAssurance?.strOrNull("status")!="NOT_STARTED"))SettingsItem(Icons.Default.Badge,"Age assurance",when(ageAssurance?.strOrNull("status")){"PENDING"->"Your age check is processing";else->"Review age check status and next steps"}){ageAssuranceScreen=true};SettingsItem(Icons.Default.Email,"Contact support","Email the AFTRHRS support team"){contactSupport()};SettingsItem(Icons.Default.PanTool,"Privacy Policy","aftrhrs.co.za/privacy"){openLegal("https://aftrhrs.co.za/privacy")};SettingsItem(Icons.Default.Description,"End User Licence Agreement","aftrhrs.co.za/eula"){openLegal("https://aftrhrs.co.za/eula")};SettingsItem(Icons.Default.PersonOff,"Delete account","Permanently close your AFTRHRS account"){deletePrompt=true};SettingsItem(Icons.AutoMirrored.Filled.Logout,"Sign out",null){vm.logout()};Spacer(Modifier.height(24.dp))};if(deletePrompt)AlertDialog(
+@Composable fun MeScreen(vm:AppViewModel,lockEnabled:Boolean,setLock:(Boolean)->Unit,openPremium:()->Unit){val context=LocalContext.current;fun openLegal(url:String){PublicLinks.open(context,url){vm.error.value="Unable to open this page."}};val u=vm.user.value;val profile=u?.objectOrNull("profile");fun contactSupport(){val username=profile?.str("displayName")?.takeIf{it.isNotBlank()}?:"Not available";val packageInfo=context.packageManager.getPackageInfo(context.packageName,0);val appVersion=packageInfo.versionName?:"Unknown";val appBuild=androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageInfo).toString();val body="Hi AFTRHRS Support,\n\nComments:\n\n\n--- Device information ---\nUsername: $username\nDevice type: ${Build.MANUFACTURER} ${Build.MODEL}\nApp version: $appVersion ($appBuild)";val intent=Intent(Intent.ACTION_SENDTO,"mailto:support@aftrhrs.co.za".toUri()).putExtra(Intent.EXTRA_SUBJECT,"AFTRHRS app support").putExtra(Intent.EXTRA_TEXT,body);runCatching{context.startActivity(intent)}.onFailure{vm.error.value="No email app is available to contact support."}};val isAdmin=u?.str("role") in setOf("ADMIN","SUPER_ADMIN");val canCustomizeIcon=vm.entitlements.value?.bool("customAppIcons") == true;val identityVerified=u?.str("verification")?.equals("APPROVED",ignoreCase=true)==true;val locationSharing=u?.objectOrNull("preference")?.bool("locationSharing")==true;var locationBusy by remember{mutableStateOf(false)};val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){grants->if(grants.values.any{it})vm.runTask{publishCurrentLocation(context);vm.refresh()}else vm.error.value="Location access is required to share your current area."};var ageAssurance by remember{mutableStateOf<JsonObject?>(null)};var ageAssuranceScreen by remember{mutableStateOf(false)};var ageCameraScreen by remember{mutableStateOf(false)};LaunchedEffect(Unit){runCatching{ApiClient.request("liveness/status").jsonObject["ageAssurance"]?.jsonObject}.onSuccess{ageAssurance=it}};var editor by remember{mutableStateOf(false)};var galleries by remember{mutableStateOf(false)};var partners by remember{mutableStateOf(false)};var appIcons by remember{mutableStateOf(false)};var privacy by remember{mutableStateOf(false)};var about by remember{mutableStateOf(false)};var profileViews by remember{mutableStateOf(false)};var adminPanel by remember{mutableStateOf(false)};var identityBadge by remember{mutableStateOf(false)};var deletePrompt by remember{mutableStateOf(false)};var deletingAccount by remember{mutableStateOf(false)};var deleteConfirmation by remember{mutableStateOf("")};var selectedProfile by remember{mutableStateOf<String?>(null)};selectedProfile?.let{ProfileScreen(vm,it){selectedProfile=null};return};if(editor){ProfileEditor(vm,{ editor=false; openPremium() }){editor=false};return};if(identityBadge){OptionalIdentityVerificationScreen(vm){identityBadge=false};return};if(profileViews){ProfileViewsScreen(vm,{profileViews=false}){id->profileViews=false;selectedProfile=id};return};if(adminPanel&&isAdmin){AdminReviewScreen(vm){adminPanel=false};return};if(ageAssuranceScreen){AgeAssuranceScreen(vm,ageAssurance,{ageAssuranceScreen=false},{ageAssuranceScreen=false;ageCameraScreen=true}){ageAssuranceScreen=false;identityBadge=true};return};if(galleries){SharedGalleries(vm){galleries=false};return};if(partners){LinkedPartners(vm,{partners=false}){id->partners=false;selectedProfile=id};return};if(appIcons){AppIconPicker(canCustomizeIcon){appIcons=false};return};if(privacy){PrivacySettings(vm, dismiss={privacy=false});return};if(about){AboutAftrhrsSheet{about=false};return};Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Header("Me", "Your profile and privacy")
+    Column(Modifier.padding(horizontal = 18.dp).glassCard()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Avatar(
+                u?.array("photos")?.firstOrNull()?.let { it as? JsonObject }?.strOrNull("url"),
+                Modifier.size(82.dp)
+            )
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(
+                    profile?.str("displayName")?.takeIf { it.isNotBlank() } ?: "AFTRHRS member",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(u?.str("email").orEmpty(), color = Muted)
+                Text(u?.str("verification").orEmpty(), color = Lavender)
+            }
+        }
+    }
+    Column(Modifier.padding(horizontal = 18.dp).glassCard()) {
+        SettingsItem(Icons.Default.Edit, "Edit profile", "Photos, bio, identity and interests") { editor = true }
+        SettingsItem(Icons.Default.Diamond, "AFTRHRS Premium", "Explore membership features and benefits") { openPremium() }
+        if (isAdmin) {
+            Text("Admin Menu", Modifier.padding(start = 16.dp, top = 18.dp), color = Lavender, fontWeight = FontWeight.Bold)
+            SettingsItem(Icons.Default.VerifiedUser, "Admin Review", "Review profile photos and identity submissions") { adminPanel = true }
+        }
+
+        Text("My Settings", Modifier.padding(start = 16.dp, top = 18.dp), color = Lavender, fontWeight = FontWeight.Bold)
+        SettingsItem(
+            if (locationSharing) Icons.Default.LocationOn else Icons.Default.LocationOff,
+            if (locationSharing) "Location sharing is on" else "Share current area",
+            if (locationSharing) "Live while AFTRHRS is open · tap to stop" else "Off · tap to enable"
+        ) {
+            if (!locationBusy) {
+                locationBusy = true
+                vm.runTask {
+                    try {
+                        if (locationSharing) {
+                            ApiClient.request("location/disable", HttpMethod.Post)
+                            vm.refresh()
+                        } else if (
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        ) {
+                            publishCurrentLocation(context)
+                            vm.refresh()
+                        } else {
+                            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                        }
+                    } finally {
+                        locationBusy = false
+                    }
+                }
+            }
+        }
+        SettingsItem(Icons.Default.Security, "My Privacy & Safety", "Visibility, requests, receipts and discovery") { privacy = true }
+        SettingsItem(Icons.Default.Face, "App Lock", if (lockEnabled) "On" else "Off") { setLock(!lockEnabled) }
+        SettingsItem(Icons.Default.Apps, "Discreet App Icon", if (canCustomizeIcon) "Choose your home-screen icon" else "Premium feature") { appIcons = true }
+        SettingsItem(Icons.Default.Link, "Linked Partners", "Invite, confirm and manage partners") { partners = true }
+        SettingsItem(Icons.Default.Collections, "My Vaults", "Manage your photo vaults and shared access") { galleries = true }
+        SettingsItem(Icons.Default.VisibilityOff, "Sensitive chat media", "Choose what chat photos and videos you can view") {
+            vm.runTask {
+                val link = ApiClient.request("media-consent/link", HttpMethod.Post).jsonObject.str("url")
+                PublicLinks.open(context, link) { vm.error.value = "Unable to open the AFTRHRS website." }
+            }
+        }
+        if (!identityVerified) {
+            SettingsItem(
+                Icons.Default.VerifiedUser,
+                "Optional ID verification",
+                if (u?.str("verification") in setOf("PENDING", "REVIEW")) "Your submission is under review" else "Request the verified badge"
+            ) { identityBadge = true }
+        }
+        SettingsItem(
+            Icons.Default.Visibility,
+            "Profile views",
+            if (u?.str("subscription") == "PREMIUM") "See visitors from the last 7 days" else "See your 4 most recent visitors"
+        ) { profileViews = true }
+
+        Text("Safety & Support", Modifier.padding(start = 16.dp, top = 18.dp), color = Lavender, fontWeight = FontWeight.Bold)
+        SettingsItem(Icons.Default.HealthAndSafety, "Child Safety Standards", "Our commitment to protecting children") { openLegal(PublicLinks.CHILD_SAFETY_STANDARDS) }
+        SettingsItem(Icons.Default.Report, "Report a Child Safety Concern", "Report suspected underage use, exploitation or abuse") { openLegal(PublicLinks.CHILD_SAFETY_REPORT) }
+        SettingsItem(Icons.Default.Groups, "Community Guidelines", "How members can keep AFTRHRS safe") { openLegal(PublicLinks.COMMUNITY_GUIDELINES) }
+        SettingsItem(Icons.Default.PanTool, "Privacy Policy", "How we protect your data") { openLegal(PublicLinks.PRIVACY) }
+        SettingsItem(Icons.Default.Description, "End User Licence Agreement", "Read the AFTRHRS EULA") { openLegal(PublicLinks.TERMS) }
+        SettingsItem(Icons.Default.SupportAgent, "Contact Support", "Email the AFTRHRS support team") { contactSupport() }
+        if (ageAssurance != null && ageAssurance?.strOrNull("status") != "PASSED" &&
+            (ageAssurance?.bool("enabled") == true || ageAssurance?.strOrNull("status") != "NOT_STARTED")
+        ) {
+            SettingsItem(
+                Icons.Default.Badge,
+                "Age assurance",
+                if (ageAssurance?.strOrNull("status") == "PENDING") "Your age check is processing" else "Review age check status and next steps"
+            ) { ageAssuranceScreen = true }
+        }
+        SettingsItem(Icons.Default.Info, "About AFTRHRS", "Policies, app version and build") { about = true }
+    }
+    SettingsItem(Icons.Default.PersonOff, "Delete account", "Permanently close your AFTRHRS account") { deletePrompt = true }
+    SettingsItem(Icons.AutoMirrored.Filled.Logout, "Sign out", null) { vm.logout() }
+    Spacer(Modifier.height(24.dp))
+}
+    if(deletePrompt)AlertDialog(
 
     onDismissRequest={if(!deletingAccount)deletePrompt=false},
     title={Text("Delete your AFTRHRS account?")},
