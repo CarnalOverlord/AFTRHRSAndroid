@@ -207,7 +207,7 @@ private fun positionGlyph(position:String)=when(position){"Top"->"↑";"Top / Ve
     var liked by remember(p.str("id"),p.bool("liked")){mutableStateOf(p.bool("liked"))}
     var liking by remember(p.str("id")){mutableStateOf(false)}
     val scope=rememberCoroutineScope()
-    val shape=RoundedCornerShape(14.dp)
+    val shape=RoundedCornerShape(8.dp)
     val position=p.strOrNull("position").visibleProfileValue()?.takeUnless{it=="Prefer not to say"}
     val status=p.strOrNull("circumcisionStatus")?.takeIf{it=="Cut"||it=="Uncut"}
     val chatted = p.bool("chatted")
