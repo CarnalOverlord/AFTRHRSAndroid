@@ -124,44 +124,10 @@ private fun discoveryPath(radius:Int,filters:DiscoveryFilters,advanced:Boolean):
     var radius by remember { mutableFloatStateOf(25f) }
     var radiusMax by remember { mutableIntStateOf(25) }
     var ethnicityOptions by remember { mutableStateOf<List<String>>(emptyList()) }
-    var spotlight by remember { mutableStateOf<JsonObject?>(null) }
-    var spotlightBusy by remember { mutableStateOf(false) }
-    var spotlightUsed by remember { mutableIntStateOf(0) }
-    var spotlightLimit by remember { mutableIntStateOf(0) }
-    var spotlightRemaining by remember { mutableIntStateOf(0) }
-    var spotlightExhausted by remember { mutableStateOf(false) }
-    var spotlightError by remember { mutableStateOf<String?>(null) }
     var advanced by remember { mutableStateOf(false) }
     var pulseScreen by remember { mutableStateOf(false) }
     val serverEntitlements = vm.entitlements.value
     var criteria by remember { mutableStateOf(DiscoveryFilters()) }
-    suspend fun loadSpotlight() {
-        try {
-            val response = ApiClient.request("spotlight").jsonObject
-            spotlight = response.objectOrNull("item")
-            spotlightUsed = response.int("used")
-            spotlightLimit = response.int("limit")
-            spotlightRemaining = response.int("remaining")
-            spotlightExhausted = response.bool("exhausted")
-            spotlightError = null
-        } catch (error: Exception) { spotlightError = error.message ?: "Spotlight could not load" }
-    }
-    fun decideSpotlight(direction: String) {
-        val profile = spotlight ?: return
-        if (spotlightBusy || spotlightExhausted) return
-        vm.runTask {
-            spotlightBusy = true
-            try {
-                val result = ApiClient.request("spotlight/swipe", HttpMethod.Post, obj("memberId" to profile.str("id"), "direction" to direction)).jsonObject
-                spotlightUsed = result.int("used").takeIf { it > 0 } ?: (spotlightUsed + 1)
-                spotlightRemaining = result.int("remaining").takeIf { it >= 0 } ?: (spotlightLimit - spotlightUsed).coerceAtLeast(0)
-                loadSpotlight()
-            } catch (error: Exception) {
-                spotlightError = error.message ?: "Swipe could not be saved"
-                runCatching { loadSpotlight() }.discard()
-            } finally { spotlightBusy = false }
-        }
-    }
     fun load(targetRadius:Float=radius,targetCriteria:DiscoveryFilters=criteria) { vm.runTask { loading=true;try{items=ApiClient.request(discoveryPath(targetRadius.toInt(),targetCriteria,advanced)).jsonObject.array("items")}finally{loading=false} } }
     var savingRadius by remember { mutableStateOf(false) }
     suspend fun syncRadius() {
@@ -182,7 +148,6 @@ private fun discoveryPath(radius:Int,filters:DiscoveryFilters,advanced:Boolean):
             runCatching { ApiClient.request("preferences", HttpMethod.Patch, obj("radiusKm" to radiusMax)) }.discard()
         }
         items = ApiClient.request(discoveryPath(radius.toInt(), criteria, advanced)).jsonObject.array("items")
-        loadSpotlight()
     }
     LaunchedEffect(vm.user.value?.str("subscription"), vm.entitlements.value) {
         vm.runTask { loading = true; try { syncRadius() } finally { loading = false } }
@@ -204,21 +169,6 @@ private fun discoveryPath(radius:Int,filters:DiscoveryFilters,advanced:Boolean):
     Column(Modifier.fillMaxSize()) {
         PullToRefreshBox(isRefreshing=loading,onRefresh={load()},modifier=Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=8.dp)) {
-                item {
-                SpotlightSection(
-                    profile=spotlight,
-                    used=spotlightUsed,
-                    limit=spotlightLimit,
-                    remaining=spotlightRemaining,
-                    exhausted=spotlightExhausted,
-                    busy=spotlightBusy,
-                    error=spotlightError,
-                    retry={ vm.runTask { loadSpotlight() } },
-                    swipe=::decideSpotlight,
-                    open={profile->selected=profile},
-                    modifier=Modifier.fillMaxWidth().height(250.dp).padding(horizontal=12.dp, vertical=4.dp)
-                )
-                }
                 item { Header("The Grid","Nearby members") { Row(verticalAlignment=Alignment.CenterVertically){TextButton({pulseScreen=true}){Icon(Icons.Default.GraphicEq,"Pulse",tint=Lavender);Text(" Pulse",color=Lavender,fontWeight=FontWeight.Bold)};IconButton({filters=true}){Icon(Icons.Default.Tune,"Filters")} } } }
                 items(items.chunked(2)) { row ->
                     Row(Modifier.fillMaxWidth().padding(horizontal=6.dp)) {
@@ -250,55 +200,6 @@ private fun discoveryPath(radius:Int,filters:DiscoveryFilters,advanced:Boolean):
 @Composable private fun DiscoveryNumberField(label:String,value:String,range:IntRange,change:(String)->Unit){OutlinedTextField(value,{raw->val digits=raw.filter(Char::isDigit);change(if(digits.isBlank())"" else digits.toIntOrNull()?.coerceIn(range.first,range.last)?.toString().orEmpty())},label={Text(label)},placeholder={Text("Any")},modifier=Modifier.fillMaxWidth())}
 @Composable private fun DiscoveryFilterSheet(initialRadius:Float,initial:DiscoveryFilters,radiusMax:Int,advanced:Boolean,ethnicityOptions:List<String>,dismiss:()->Unit,apply:(Float,DiscoveryFilters)->Unit){var radius by remember{mutableFloatStateOf(initialRadius)};val radiusSliderState=rememberSliderState(value=initialRadius.coerceIn(1f,radiusMax.toFloat()),steps=(radiusMax-2).coerceAtLeast(0),trackRange=1f..radiusMax.toFloat());LaunchedEffect(radius){if(radius>0f)radiusSliderState.value=radius.coerceIn(1f,radiusMax.toFloat())};var f by remember{mutableStateOf(initial)};val races=ethnicityOptions;val bodies=listOf("Toned","Average","Large","Muscular","Slim","Stocky");val relationships=listOf("Committed","Dating","Engaged","Exclusive","Married","Open Relationship","Partnered","Single");val tribes=listOf("Bear","Clean Cut","Daddy","Discreet","Geek","Interracial","Jock","Leather","Otter","Poz","Rugged","Trans","Twink","Sober");val hair=listOf("Smooth","Some","Hairy","Very hairy");val religions=listOf("African traditional spirituality","Christianity","Islam","Hinduism","Judaism","Buddhism","Agnostic","Atheist","Spiritual","Other");val positions=listOf("Top","Top / Vers","Vers","Bottom / Vers","Bottom","Side");val kinks=listOf("Group","Couples","One on One","Oral Only","Threesomes","Public","BDSM","Slave/Master","Toy Fun");ModalBottomSheet(onDismissRequest=dismiss,containerColor=Panel){Column(Modifier.fillMaxWidth().heightIn(max=790.dp).verticalScroll(rememberScrollState()).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){Text("Find your vibe",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=Color.White);EditorSection("Distance"){if(advanced)PrivacyToggle("Unlimited distance",radius==0f){radius=if(it)0f else radiusMax.toFloat()};Text(if(advanced&&radius==0f)"Show members at any distance" else "Within ${radius.toInt()} km",color=Lavender);if(radius!=0f)Slider(state=radiusSliderState,onValueChange={value->radius=value;radiusSliderState.value=value});if(!advanced)Text("Free members are limited to 25 km.",color=Muted,style=MaterialTheme.typography.bodySmall)};EditorSection(if(advanced)"Profile filters" else "Profile filters · Premium"){Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(9.dp)){PrivacyToggle("Online members only",f.online,advanced){f=f.copy(online=it)};DiscoveryNumberField("Minimum age",f.minAge,18..99){f=f.copy(minAge=it)};DiscoveryNumberField("Maximum age",f.maxAge,18..99){f=f.copy(maxAge=it)};SelectField("Body type",f.bodyType,listOf("")+bodies,{if(it.isBlank())"Any body type" else it}){f=f.copy(bodyType=it)};DiscoveryNumberField("Minimum height (cm)",f.minHeight,100..250){f=f.copy(minHeight=it)};DiscoveryNumberField("Maximum height (cm)",f.maxHeight,100..250){f=f.copy(maxHeight=it)};DiscoveryNumberField("Minimum weight (kg)",f.minWeight,30..300){f=f.copy(minWeight=it)};DiscoveryNumberField("Maximum weight (kg)",f.maxWeight,30..300){f=f.copy(maxWeight=it)};SelectField("Relationship",f.relationshipStatus,listOf("")+relationships,{if(it.isBlank())"Any relationship" else it}){f=f.copy(relationshipStatus=it)};SelectField("Ethnicity",f.race,listOf("")+races,{if(it.isBlank())"Any ethnicity" else it}){f=f.copy(race=it)};SelectField("Body hair",f.bodyHair,listOf("")+hair,{if(it.isBlank())"Any body hair" else it}){f=f.copy(bodyHair=it)};SelectField("Religion",f.religion,listOf("")+religions,{if(it.isBlank())"Any religion" else it}){f=f.copy(religion=it)};MultiChoiceField("Tribes · any match",tribes,f.tribes,tribes.size){f=f.copy(tribes=if(it in f.tribes)f.tribes-it else f.tribes+it)};SelectField("Cut / Uncut",f.circumcisionStatus,listOf("","Cut","Uncut"),{if(it.isBlank())"Any" else it}){f=f.copy(circumcisionStatus=it)};SelectField("Position",f.position,listOf("")+positions,{if(it.isBlank())"Any position" else it}){f=f.copy(position=it)};MultiChoiceField("Kinks · any match",kinks,f.kinks,3){f=f.copy(kinks=if(it in f.kinks)f.kinks-it else f.kinks+it)};OutlinedTextField(f.lookingFor,{f=f.copy(lookingFor=it)},label={Text("Looking for · comma separated")},modifier=Modifier.fillMaxWidth());OutlinedTextField(f.interests,{f=f.copy(interests=it)},label={Text("Interests · comma separated")},modifier=Modifier.fillMaxWidth());SelectField("Profile picture",f.photo,listOf("all","with","without"),{when(it){"with"->"With a picture";"without"->"Without a picture";else->"All profiles"}}){f=f.copy(photo=it)}};if(!advanced)Text("Upgrade to Premium to use profile and online filters.",color=Muted,style=MaterialTheme.typography.bodySmall)};Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){OutlinedButton({f=DiscoveryFilters();radius=if(advanced)0f else 25f},Modifier.weight(1f)){Text("Clear all")};ElectricButton({apply(radius,f)},Modifier.weight(1f)){Text("Apply")}};Spacer(Modifier.height(28.dp))}}}
 @Composable private fun LazyVerticalGridCompat(items:JsonArray,modifier:Modifier=Modifier,item:@Composable (JsonObject) -> Unit){LazyColumn(modifier=modifier,contentPadding=PaddingValues(horizontal=12.dp,vertical=4.dp)){items(items.chunked(2)){row->Row(Modifier.fillMaxWidth()){row.forEach{Box(Modifier.weight(1f).padding(6.dp)){item(it.jsonObject)}};if(row.size==1)Spacer(Modifier.weight(1f))}}}}
-@Composable private fun SpotlightSection(
-    profile:JsonObject?,used:Int,limit:Int,remaining:Int,exhausted:Boolean,busy:Boolean,error:String?,
-    retry:()->Unit,swipe:(String)->Unit,open:(JsonObject)->Unit,modifier:Modifier=Modifier
-) {
-    var drag by remember(profile?.str("id")){ mutableFloatStateOf(0f) }
-    val shape=RoundedCornerShape(24.dp)
-    Box(modifier.clip(shape).pointerInput(profile?.str("id"),busy){if(profile!=null&&!busy)detectHorizontalDragGestures(onHorizontalDrag={change,amount->change.consume();drag+=amount},onDragEnd={if(drag>48)swipe("RIGHT") else if(drag< -48)swipe("LEFT");drag=0f},onDragCancel={drag=0f})}.background(Brush.linearGradient(listOf(Color(0xFF24142F),Color(0xFF120D1B),Electric.copy(alpha=.22f))))
-        .border(1.dp,Color.White.copy(alpha=.26f),shape).shadow(12.dp,shape),contentAlignment=Alignment.Center) {
-        Box(Modifier.align(Alignment.TopStart).padding(12.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha=.34f)).padding(horizontal=11.dp,vertical=6.dp)) {
-            Text("✦  SPOTLIGHT",color=Color.White,fontWeight=FontWeight.Black,style=MaterialTheme.typography.labelLarge)
-        }
-        when {
-            busy && profile==null -> CircularProgressIndicator(color=Color.White,modifier=Modifier.size(28.dp),strokeWidth=2.dp)
-            profile!=null -> {
-                ProtectedMediaImage(authenticatedImageModel(profilePhotoPath(profile.strOrNull("photo"))),null,Modifier.fillMaxSize().clickable{open(profile)},contentScale=ContentScale.Crop)
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha=.06f),.25f to Color.Transparent,.55f to Color.Black.copy(alpha=.15f),1f to Color.Black.copy(alpha=.88f))))
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start=16.dp,end=16.dp,bottom=13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text("${profile.str("displayName")}${profile["age"]?.jsonPrimitive?.contentOrNull?.let{", $it"}.orEmpty()}",color=Color.White,fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        if(profile.bool("verified")) Icon(Icons.Default.Verified,"Verified",tint=Color(0xFF78E8FF),modifier=Modifier.size(18.dp))
-                    }
-                    val position=profile.strOrNull("position").visibleProfileValue()?.takeUnless{it=="Prefer not to say"}
-                    val status=profile.strOrNull("circumcisionStatus").visibleProfileValue()?.takeIf{it in setOf("Cut","Uncut")}
-                    val interests=profile.array("interests").mapNotNull{it.jsonPrimitive.contentOrNull}.take(3)
-                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        position?.let{GridChip(it,positionGlyph(it))};status?.let{GridChip(it,if(it=="Cut")"✂" else "○")};interests.forEach{GridChip(it,"♥")}
-                    }
-                }
-                Row(Modifier.align(Alignment.TopEnd).padding(10.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha=.38f)).padding(horizontal=9.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text("$remaining",color=Color.White,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium)
-                    Text("/ $limit left",color=Color.White.copy(alpha=.85f),style=MaterialTheme.typography.labelSmall)
-                }
-                SpotlightAction("🥶",Color(0xFFFF4365),busy,Modifier.align(Alignment.CenterStart).padding(start=10.dp)){swipe("LEFT")}
-                SpotlightAction("🥵",Color(0xFFFF45A2),busy,Modifier.align(Alignment.CenterEnd).padding(end=10.dp)){swipe("RIGHT")}
-            }
-            else -> Column(Modifier.align(Alignment.Center).padding(horizontal=18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                Text(if(exhausted)"You’re all caught up" else "No Spotlight profiles right now",color=Color.White,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
-                Text(error ?: if(limit>0)"$used of $limit daily swipes used" else "We’ll find someone new for you soon.",color=Color.White.copy(alpha=.9f),style=MaterialTheme.typography.bodySmall)
-                if(error!=null)TextButton(retry){Text("Try again",color=Color.White)}
-            }
-        }
-        if(profile!=null) Text("Swipe to decide",color=Color.White.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,modifier=Modifier.align(Alignment.TopCenter).padding(top=47.dp))
-    }
-}
-@Composable private fun SpotlightAction(label:String,color:Color,enabled:Boolean,modifier:Modifier=Modifier,onClick:()->Unit) {
-    Box(modifier.size(42.dp).clip(CircleShape).background(Color.Black.copy(alpha=.55f)).border(1.dp,color,CircleShape).clickable(enabled=enabled,onClick=onClick),contentAlignment=Alignment.Center) {
-        Text(label,color=color,fontWeight=FontWeight.Black,style=MaterialTheme.typography.titleLarge)
-    }
-}
 private fun positionGlyph(position:String)=when(position){"Top"->"↑";"Top / Vers"->"↗";"Vers"->"↕";"Bottom / Vers"->"↘";"Bottom"->"↓";"Side"->"↔";else->""}
 @Composable private fun GridChip(text:String,symbol:String?=null){Row(Modifier.border(1.dp,HotPink.copy(alpha=.72f),RoundedCornerShape(50)).background(HotPink.copy(alpha=.1f),RoundedCornerShape(50)).padding(horizontal=7.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){symbol?.takeIf{it.isNotBlank()}?.let{Text(it,color=Lavender,style=MaterialTheme.typography.labelSmall)};Text(text,color=Lavender,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold,maxLines=1)}}
 @Composable private fun ProfileTile(p:JsonObject,open:()->Unit){

@@ -20,17 +20,17 @@ Use a debug build and synthetic accounts only. Do not submit fabricated reports 
 14. Use the group menu to choose a specific accepted member and report them; confirm `groupId` is included and the selected sender is the target.
 15. From an existing conversation, close any gallery or Quickie viewer and use the conversation report action without reopening or retaining media.
 16. Open Pulse, choose a synthetic member, and use the report flag in Pulse details; confirm the report targets the member and contains no unsupported Pulse ID context.
-17. Open a Spotlight result and confirm its profile reporting action remains available.
-18. Confirm reporting is available to a Free member.
-19. Against synthetic accounts, test account suspension and session revocation; confirm the app returns to sign-in and offers public support access.
-20. Confirm ordinary feature/entitlement `403` responses do not sign the account out.
-21. Simulate media `404`/restriction responses with harmless fixtures; confirm protected image caching is disabled, a neutral placeholder is shown, and restricted video playback stops.
-22. Verify a revoked or expired Quickie cannot be retried in a loop or restored from a local media cache.
-23. Confirm profile, discovery, likes, direct chat, group chat, Vaults, Quickies, Pulse, Spotlight, Bucket List, optional ID verification, notifications, billing, privacy and blocking still work.
+
+17. Confirm reporting is available to a Free member.
+18. Against synthetic accounts, test account suspension and session revocation; confirm the app returns to sign-in and offers public support access.
+19. Confirm ordinary feature/entitlement `403` responses do not sign the account out.
+20. Simulate media `404`/restriction responses with harmless fixtures; confirm protected image caching is disabled, a neutral placeholder is shown, and restricted video playback stops.
+21. Verify a revoked or expired Quickie cannot be retried in a loop or restored from a local media cache.
+22. Confirm profile, discovery, likes, direct chat, group chat, Vaults, Quickies, Pulse, Bucket List, optional ID verification, notifications, billing, privacy and blocking still work.
 
 ## Reporting context limits
 
-Pulse does not expose a Pulse-specific report context in the backend contract, so the Pulse report action submits a member-level report. Spotlight opens the reported member's existing profile flow. Group and direct chat reports include their supported conversation or group context.
+Pulse does not expose a Pulse-specific report context in the backend contract, so the Pulse report action submits a member-level report. Group and direct chat reports include their supported conversation or group context.
 
 The current `private-galleries/{id}/view` response returns only gallery ID, title and photos, so the member app cannot reliably identify an owner from that response alone. Report the sender through the originating direct or group conversation; do not infer a target from the media URL.
 
