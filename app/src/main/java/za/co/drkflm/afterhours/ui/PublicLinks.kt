@@ -14,7 +14,7 @@ object PublicLinks {
 
     fun open(context: Context, url: String, onUnavailable: () -> Unit = {}) {
         val uri = runCatching { url.toUri() }.getOrNull()
-        if (uri?.scheme != "https" || uri.host != "aftrhrs.co.za") {
+        if (uri?.scheme != "https" || uri.host !in setOf("aftrhrs.co.za", "app.aftrhrs.co.za")) {
             onUnavailable()
             return
         }

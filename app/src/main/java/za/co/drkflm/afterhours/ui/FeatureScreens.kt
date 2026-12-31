@@ -1035,7 +1035,6 @@ private fun replySnippet(m:JsonObject):String = when {
     val body=m.str("body")
     val kind=m.str("kind").uppercase()
     var menuOpen by remember(m.str("id")){mutableStateOf(false)}
-    var revealedSensitive by remember(m.str("id")){mutableStateOf(false)}
     Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=if(mine)Arrangement.End else Arrangement.Start){
         Column(Modifier.widthIn(max=300.dp).combinedClickable(onClick={},onLongClick={menuOpen=true}).background(if(mine)Electric.copy(alpha=.5f)else Raised,RoundedCornerShape(18.dp)).padding(12.dp)){
             m.strOrNull("replyPreview")?.let { preview ->
@@ -1049,9 +1048,6 @@ private fun replySnippet(m:JsonObject):String = when {
                 m.bool("contentWarning") && !mine && m.bool("contentLocked") -> Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Text("⚠ Potentially sexual content",color=Color.White,fontWeight=FontWeight.Bold)
                     Text("Hidden by your current choice. Update it on the AFTRHRS website, then return here.",color=Color.White)
-                }
-                m.bool("contentWarning") && !mine && !revealedSensitive -> TextButton(onClick={revealedSensitive=true}){
-                    Column(horizontalAlignment=Alignment.Start){Text("⚠ Potentially sexual content",color=Color.White,fontWeight=FontWeight.Bold);Text("Tap to view. Use the message menu to report it.",color=Color.White)}
                 }
                 m.bool("viewOnce") -> Column(Modifier.clickable(enabled=!mine && !m.bool("opened")){openOnce(m.str("id"))},verticalArrangement=Arrangement.spacedBy(3.dp)){
                     Text("Quickie 😈",color=Lavender,fontWeight=FontWeight.Bold)
@@ -1614,7 +1610,6 @@ private val groupBubblePalette = listOf(
                     val sender=m.str("senderId")
                     val mine=sender==me
                     val bubbleColor=memberColors[sender]?:Raised
-                    var revealedSensitive by remember(m.str("id")){mutableStateOf(false)}
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=if(mine)Arrangement.End else Arrangement.Start){
                         Column(Modifier.widthIn(max=300.dp)){
                             Text(m.str("senderName"),color=bubbleColor.copy(alpha=1f),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
@@ -1630,9 +1625,6 @@ private val groupBubblePalette = listOf(
                                     m.bool("contentWarning") && !mine && m.bool("contentLocked") -> Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                                         Text("⚠ Potentially sexual content",color=Color.White,fontWeight=FontWeight.Bold)
                                         Text("Hidden by your current choice. Update it on the AFTRHRS website, then return here.",color=Color.White)
-                                    }
-                                    m.bool("contentWarning") && !mine && !revealedSensitive -> TextButton(onClick={revealedSensitive=true}){
-                                        Column(horizontalAlignment=Alignment.Start){Text("⚠ Potentially sexual content",color=Color.White,fontWeight=FontWeight.Bold);Text("Tap to view. Use the message menu to report it.",color=Color.White)}
                                     }
                                     m.bool("viewOnce")->Text(if(mine)"Quickie 😈 sent" else "Quickie 😈 · View once",color=Color.White)
                                     m.str("kind").uppercase() in setOf("IMAGE","GIF","VIDEO")->Row(Modifier.fillMaxWidth().clickable(enabled=!(m.bool("viewOnce")&&(mine||m.bool("opened")))){vm.runTask{openedGroupMedia=ApiClient.groupMedia(id,m.str("id"));openedGroupQuickie=m.bool("viewOnce");if(m.bool("viewOnce"))load()}},verticalAlignment=Alignment.CenterVertically){Icon(if(m.str("kind").uppercase()=="VIDEO")Icons.Default.PlayCircle else Icons.Default.Photo,null,tint=Color.White);Spacer(Modifier.width(8.dp));Text(when{m.bool("viewOnce")&&mine->"Quickie 😈 sent · One view";m.bool("viewOnce")&&m.bool("opened")->"Quickie 😈 already opened";m.bool("viewOnce")->"Quickie 😈 · Tap to view once";m.str("kind").uppercase()=="VIDEO"->"Tap to view video";else->"Tap to view photo"},color=Color.White)}
