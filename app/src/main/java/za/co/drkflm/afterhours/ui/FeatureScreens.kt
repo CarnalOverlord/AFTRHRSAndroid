@@ -209,7 +209,10 @@ private fun positionGlyph(position:String)=when(position){"Top"->"↑";"Top / Ve
     val shape=RoundedCornerShape(14.dp)
     val position=p.strOrNull("position").visibleProfileValue()?.takeUnless{it=="Prefer not to say"}
     val status=p.strOrNull("circumcisionStatus")?.takeIf{it=="Cut"||it=="Uncut"}
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(Raised).border(if(p.bool("chatted"))2.5.dp else 1.dp,if(p.bool("chatted"))Electric else Color.White.copy(alpha=.12f),shape)){
+    val chatted = p.bool("chatted")
+    val chattedBorder = Brush.linearGradient(listOf(Electric.copy(alpha=.58f), Lavender.copy(alpha=.46f), Electric.copy(alpha=.5f)))
+    val borderBrush = if(chatted) chattedBorder else Brush.linearGradient(listOf(Color.White.copy(alpha=.12f)))
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(Raised).border(if(chatted)2.dp else 1.dp,borderBrush,shape)){
         ProtectedMediaImage(authenticatedImageModel(profilePhotoPath(p.strOrNull("photo"))),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent,.46f to Color.Black.copy(alpha=.12f),1f to Color.Black.copy(alpha=.96f))))
         val presenceState=p.strOrNull("presenceState") ?: if(p.bool("online")) "ONLINE" else "OFFLINE"
