@@ -1045,7 +1045,7 @@ private fun replySnippet(m:JsonObject):String = when {
                 Spacer(Modifier.height(8.dp))
             }
             when {
-                m.bool("contentWarning") && !mine && m.bool("contentLocked") -> Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                m.bool("contentWarning") && !mine && m["contentLocked"]?.jsonPrimitive?.booleanOrNull != false -> Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Text("⚠ Potentially sexual content",color=Color.White,fontWeight=FontWeight.Bold)
                     Text("Hidden by your current choice. Update it on the AFTRHRS website, then return here.",color=Color.White)
                 }
@@ -1622,7 +1622,7 @@ private val groupBubblePalette = listOf(
                                     Spacer(Modifier.height(8.dp))
                                 }
                                 when{
-                                    m.bool("contentWarning") && !mine && m.bool("contentLocked") -> Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                    m.bool("contentWarning") && !mine && m["contentLocked"]?.jsonPrimitive?.booleanOrNull != false -> Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                                         Text("⚠ Potentially sexual content",color=Color.White,fontWeight=FontWeight.Bold)
                                         Text("Hidden by your current choice. Update it on the AFTRHRS website, then return here.",color=Color.White)
                                     }
