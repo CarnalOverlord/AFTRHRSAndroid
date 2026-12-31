@@ -13,7 +13,10 @@ object PublicLinks {
     const val SUPPORT = "https://aftrhrs.co.za/contact"
 
     fun open(context: Context, url: String, onUnavailable: () -> Unit = {}) {
-        val uri = runCatching { url.toUri() }.getOrNull()
+        val parsed = runCatching { url.toUri() }.getOrNull()
+        val uri = if (parsed != null && parsed.path == "/media-consent" && parsed.host in setOf("aftrhrs.co.za", "app.aftrhrs.co.za")) {
+            parsed.buildUpon().scheme("https").authority("app.aftrhrs.co.za").build()
+        } else parsed
         if (uri?.scheme != "https" || uri.host !in setOf("aftrhrs.co.za", "app.aftrhrs.co.za")) {
             onUnavailable()
             return
