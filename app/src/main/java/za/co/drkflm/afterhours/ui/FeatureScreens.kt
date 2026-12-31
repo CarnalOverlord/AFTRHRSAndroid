@@ -728,10 +728,7 @@ private fun conversationPreview(c:JsonObject):String { val m=c.objectOrNull("las
         }
     }
     var safety by remember(id){mutableStateOf(false)}
-    var reportDialog by remember(id){mutableStateOf(false)}
     var blockAfterReport by remember(id){mutableStateOf(false)}
-    var reportReason by remember(id){mutableStateOf("Fake Profile")}
-    var reportDetails by remember(id){mutableStateOf("")}
     suspend fun refreshRequest(){
         val current=ApiClient.request("conversations").jsonArray.firstOrNull{it.jsonObject.str("id")==id}?.jsonObject
         if(current!=null){requestStatus=current.str("status");requesterId=current.str("requestedById");chatStreak=current.objectOrNull("chatStreak")}
@@ -868,7 +865,7 @@ private fun conversationPreview(c:JsonObject):String { val m=c.objectOrNull("las
             Avatar(other?.strOrNull("photo"),Modifier.size(46.dp).clickable { viewedProfile=other?.strOrNull("userId")?:other?.strOrNull("id") })
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Text(other?.str("displayName")?:"Chat",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis);if(pulseExpiresAt?.let{pulseRemainingSeconds(it,pulseClock,0L)>0}==true)Icon(Icons.Default.GraphicEq,"Active Pulse",tint=Electric,modifier=Modifier.size(20.dp))};other?.strOrNull("distance").visibleProfileValue()?.let{Text(it,color=Lavender,style=MaterialTheme.typography.bodySmall)};Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Box(Modifier.size(8.dp).background(if(other?.bool("online")==true)Color(0xFF43D17A)else Color.Gray,CircleShape));Text(if(other?.bool("online")==true)"Online" else "Offline",color=Muted,style=MaterialTheme.typography.bodySmall)}}
-            IconButton(onClick={reportOpen=true},enabled=!other?.strOrNull("userId").isNullOrBlank() || !other?.strOrNull("id").isNullOrBlank()){Icon(Icons.Default.Flag,"Report member",tint=Color(0xFFFFB4AB))}
+            IconButton(onClick={safety=true},enabled=!other?.strOrNull("userId").isNullOrBlank() || !other?.strOrNull("id").isNullOrBlank()){Icon(Icons.Default.Flag,"Chat safety options",tint=Color(0xFFFFB4AB))}
         }
         val streakStatus=chatStreak?.strOrNull("status")
         if(requestStatus!="REQUESTED"&&(streakStatus=="active"||streakStatus=="approaching")){
@@ -1014,13 +1011,9 @@ private fun conversationPreview(c:JsonObject):String { val m=c.objectOrNull("las
     openedQuickie?.let { media -> QuickieViewer(media,dismiss={openedQuickie=null}) }
     if(safety)AlertDialog(onDismissRequest={safety=false},title={Text("Safety actions")},text={Text("Block this member or submit a report.")},confirmButton={Column{
         TextButton(onClick={safety=false;vm.runTask{ApiClient.request("blocks",HttpMethod.Post,obj("userId" to (other?.strOrNull("userId")?:other?.str("id"))));back();vm.error.value="Member blocked."}}){Text("Block")}
-        TextButton(onClick={safety=false;blockAfterReport=false;reportDialog=true}){Text("Report")}
-        TextButton(onClick={safety=false;blockAfterReport=true;reportDialog=true}){Text("Report & block")}
+        TextButton(onClick={safety=false;blockAfterReport=false;reportOpen=true}){Text("Report")}
+        TextButton(onClick={safety=false;blockAfterReport=true;reportOpen=true}){Text("Report & block")}
     }},dismissButton={TextButton(onClick={safety=false}){Text("Cancel")}})
-    if(reportDialog)AlertDialog(onDismissRequest={reportDialog=false},title={Text("Report member")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        listOf("Fake Profile","Inappropriate content","Scam or commercial","Identity-based hate","Underage").forEach{reason->Row(Modifier.fillMaxWidth().clickable{reportReason=reason},verticalAlignment=Alignment.CenterVertically){RadioButton(reportReason==reason,{reportReason=reason});Text(reason)}}
-        OutlinedTextField(reportDetails,{reportDetails=it.take(1000)},label={Text("Details (optional)")},minLines=2,maxLines=4)
-    }},confirmButton={TextButton(onClick={reportDialog=false;vm.runTask{val target=other?.strOrNull("userId")?:other?.str("id");ApiClient.request("reports",HttpMethod.Post,obj("userId" to target,"reason" to reportReason,"details" to reportDetails.trim(),"conversationId" to id));if(blockAfterReport)ApiClient.request("blocks",HttpMethod.Post,obj("userId" to target));if(blockAfterReport)back();vm.error.value=if(blockAfterReport)"Report submitted and member blocked." else "Report submitted."}}){Text(if(blockAfterReport)"Report & block" else "Submit report")}},dismissButton={TextButton(onClick={reportDialog=false}){Text("Cancel")}})
 }
 private fun replySnippet(m:JsonObject):String = when {
     m.bool("viewOnce") -> "Quickie 😈"
@@ -1511,6 +1504,8 @@ private val groupBubblePalette = listOf(
     var groupMenuOpen by remember(id){mutableStateOf<String?>(null)}
     var showGroupReportPicker by remember(id){mutableStateOf(false)}
     var reportTargetId by remember(id){mutableStateOf<String?>(null)}
+    var groupSafetyChoiceOpen by remember(id){mutableStateOf(false)}
+    var groupBlockAfterReport by remember(id){mutableStateOf(false)}
     var openedGallery by remember{mutableStateOf<JsonObject?>(null)}
     var openedGroupMedia by remember{mutableStateOf<Pair<ByteArray,String>?>(null)}
     var openedGroupQuickie by remember{mutableStateOf(false)}
@@ -1592,7 +1587,7 @@ private val groupBubblePalette = listOf(
                 IconButton({showGroupMenu=true}){Icon(Icons.Default.Groups,"Group options",tint=Lavender)}
                 DropdownMenu(expanded=showGroupMenu,onDismissRequest={showGroupMenu=false}){
                     if(g.str("status")=="ACCEPTED")DropdownMenuItem(text={Text("Edit group name and photo")},onClick={showGroupMenu=false;proposedTitle=groupTitle;editingGroup=true})
-                    if(g.str("status")=="ACCEPTED")DropdownMenuItem(text={Text("Report a group member")},onClick={showGroupMenu=false;showGroupReportPicker=true})
+                    if(g.str("status")=="ACCEPTED")DropdownMenuItem(text={Text("Report or block a member")},onClick={showGroupMenu=false;showGroupReportPicker=true})
                     DropdownMenuItem(text={Text(if(deleteGroupInstead)"Delete group" else "Leave group",color=Color(0xFFFF777E))},onClick={showGroupMenu=false;confirmLeave=true})
                 }
             }
@@ -1742,9 +1737,9 @@ private val groupBubblePalette = listOf(
         onDismissRequest={showGroupReportPicker=false},
         title={Text("Report a group member")},
         text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
-            Text("Choose the member you want to report. The report will include this group as context.",color=Muted)
+            Text("Choose the member you want to report or block. Reports include this group as context.",color=Muted)
             groupMembers.map { it.jsonObject }.filter { it.str("id") != me }.forEach { member ->
-                TextButton(onClick={reportTargetId=member.str("id");showGroupReportPicker=false},modifier=Modifier.fillMaxWidth()) {
+                TextButton(onClick={reportTargetId=member.str("id");groupSafetyChoiceOpen=true;showGroupReportPicker=false},modifier=Modifier.fillMaxWidth()) {
                     Text(member.str("name"),modifier=Modifier.fillMaxWidth())
                 }
             }
@@ -1753,7 +1748,18 @@ private val groupBubblePalette = listOf(
     )
     reportTargetId?.let { subjectId ->
         val subjectName=groupMembers.map{it.jsonObject}.firstOrNull{it.str("id")==subjectId}?.str("name")?:"member"
-        MemberReportDialog(vm,subjectId,subjectName,groupId=id,onDismiss={reportTargetId=null})
+        if(groupSafetyChoiceOpen) AlertDialog(
+            onDismissRequest={groupSafetyChoiceOpen=false;reportTargetId=null},
+            title={Text("Safety options for $subjectName")},
+            text={Text("Choose how you want to handle this member in the group chat.")},
+            confirmButton={Column {
+                TextButton(onClick={groupSafetyChoiceOpen=false;groupBlockAfterReport=false}){Text("Report member")}
+                TextButton(onClick={groupSafetyChoiceOpen=false;vm.runTask{try{ApiClient.request("blocks",HttpMethod.Post,obj("userId" to subjectId));vm.error.value="Member blocked."}catch(e:Exception){vm.error.value=e.localizedMessage?:"Could not block member."};reportTargetId=null}}){Text("Block member",color=Color(0xFFFF777E))}
+                TextButton(onClick={groupSafetyChoiceOpen=false;groupBlockAfterReport=true}){Text("Report & block")}
+            }},
+            dismissButton={TextButton(onClick={groupSafetyChoiceOpen=false;reportTargetId=null}){Text("Cancel")}},
+        )
+        else MemberReportDialog(vm,subjectId,subjectName,groupId=id,blockAfterReport=groupBlockAfterReport,onDismiss={reportTargetId=null;groupBlockAfterReport=false})
     }
     if(confirmLeave)AlertDialog(
         onDismissRequest={if(!leaving)confirmLeave=false},
