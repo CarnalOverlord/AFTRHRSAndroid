@@ -378,12 +378,15 @@ private val verificationSteps=listOf(VerificationStep("ID_FRONT","id-front","Fro
 private fun MainTabs(vm: AppViewModel, lockEnabled: Boolean, setLock: (Boolean) -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var chatsReselect by remember { mutableIntStateOf(0) }
+    var showPremium by remember { mutableStateOf(false) }
     LaunchedEffect(vm.pendingConversation.value, vm.pendingGroup.value) {
         if (vm.pendingConversation.value != null || vm.pendingGroup.value != null) tab = 2
     }
-    BackHandler(enabled = tab != 0) { tab = 0 }
+    BackHandler(enabled = showPremium || tab != 0) {
+        if (showPremium) showPremium = false else tab = 0
+    }
 
-    val tabs = listOf("The Grid", "Likes", "Chats", "Premium", "Me")
+    val tabs = listOf("The Grid", "Likes", "Chats", "Me")
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         contentColor = androidx.compose.ui.graphics.Color.White,
@@ -415,7 +418,7 @@ private fun MainTabs(vm: AppViewModel, lockEnabled: Boolean, setLock: (Boolean) 
                                 else androidx.compose.ui.graphics.Color.Transparent,
                                 androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
                             )
-                            .clickable { if (index == 2 && tab == 2) chatsReselect++ else tab = index }
+                            .clickable { showPremium = false; if (index == 2 && tab == 2) chatsReselect++ else tab = index }
                             .padding(vertical = 9.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -424,7 +427,6 @@ private fun MainTabs(vm: AppViewModel, lockEnabled: Boolean, setLock: (Boolean) 
                             0 -> Icons.Default.AutoAwesome
                             1 -> Icons.Default.Favorite
                             2 -> Icons.Default.ChatBubble
-                            3 -> Icons.Default.Diamond
                             else -> Icons.Default.AccountCircle
                         }
                         if (index == 2 && vm.unread.intValue > 0) {
@@ -446,12 +448,13 @@ private fun MainTabs(vm: AppViewModel, lockEnabled: Boolean, setLock: (Boolean) 
         }
     ) { padding ->
         Box(Modifier.padding(padding)) {
-            when (tab) {
-                0 -> DiscoverScreen(vm)
+            if (showPremium) {
+                PremiumScreen(vm) { showPremium = false }
+            } else when (tab) {
+                0 -> DiscoverScreen(vm) { showPremium = true }
                 1 -> LikesScreen(vm)
                 2 -> InboxScreen(vm, chatsReselect)
-                3 -> PremiumScreen(vm)
-                else -> MeScreen(vm, lockEnabled, setLock) { tab = 3 }
+                else -> MeScreen(vm, lockEnabled, setLock) { showPremium = true }
             }
         }
     }
