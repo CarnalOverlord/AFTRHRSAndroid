@@ -22,7 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
@@ -132,7 +132,7 @@ fun OptionalIdentityVerificationScreen(vm: AppViewModel, onClose: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.IconButton(onClick = onClose) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
             }
             Column(Modifier.weight(1f)) {
                 Text("VERIFIED BADGE", color = Lavender, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -144,7 +144,7 @@ fun OptionalIdentityVerificationScreen(vm: AppViewModel, onClose: () -> Unit) {
         Column(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF38104C), Color(0xFF1C1029), Color(0xFF151020))))
+                .background(Brush.linearGradient(listOf(Color(0xFF211631), Color(0xFF111A2B), Panel)))
                 .border(1.dp, Lavender.copy(alpha = .28f), RoundedCornerShape(28.dp))
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)

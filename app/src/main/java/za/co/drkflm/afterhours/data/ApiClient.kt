@@ -28,7 +28,11 @@ object ApiClient {
     private val client = HttpClient(OkHttp) {
         engine { preconfigured = Network.http }
         install(ContentNegotiation) { json(json) }
-        install(HttpTimeout) { requestTimeoutMillis = 30_000; connectTimeoutMillis = 30_000 }
+        install(HttpTimeout) {
+            requestTimeoutMillis = 20_000
+            connectTimeoutMillis = 10_000
+            socketTimeoutMillis = 20_000
+        }
         expectSuccess = false
         defaultRequest {
             accept(ContentType.Application.Json)
@@ -43,36 +47,9 @@ object ApiClient {
             if (body != null) { contentType(ContentType.Application.Json); setBody(body) }
         }
         val raw = response.body<String>()
-        if (response.status.value !in 200..299) {
-            val message = runCatching { json.parseToJsonElement(raw).jsonObject["error"]?.jsonPrimitive?.contentOrNull }.getOrNull() ?: "Status request failed."
-            throw ApiException(message, status = response.status.value)
-        }
-        return json.parseToJsonElement(raw)
+        return unwrap(response.status.value, raw, response.headers["Retry-After"]?.toLongOrNull())
     }
 
-    suspend fun statusRequest(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement {
-        val response = client.request("$ORIGIN/api/statuses" + if (path.isBlank()) "" else "/$path") {
-            this.method = method
-            if (body != null) { contentType(ContentType.Application.Json); setBody(body) }
-        }
-        return unwrap(response.status.value, response.body<String>(), response.headers["Retry-After"]?.toLongOrNull())
-    }
-
-    suspend fun uploadStatus(file: File, text: String): JsonElement = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val type = when (file.extension.lowercase()) { "mp4", "mov", "webm" -> "video/mp4"; else -> "image/jpeg" }.toMediaType()
-        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("text", text)
-            .addFormDataPart("media", file.name, file.readBytes().toRequestBody(type))
-            .build()
-        val request = Request.Builder().url(ORIGIN + "/api/statuses").post(form)
-            .header("Accept", "application/json")
-            .header("X-AFTRHRS-Client", "AFTRHRS-Native-Android/1.0").build()
-        Network.http.newCall(request).execute().use { response ->
-            val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw ApiException("Status upload failed.", status = response.code)
-            json.parseToJsonElement(raw)
-        }
-    }
     /** Pulse is a backend feature router outside the legacy /api/v1 namespace. */
     suspend fun pulseRequest(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement {
         val response = client.request("$ORIGIN/api/pulse/$path") {
@@ -130,7 +107,7 @@ object ApiClient {
                 .header("X-AFTRHRS-Client", "AFTRHRS-Native-Android/1.0")
                 .build()
             Network.http.newCall(request).execute().use { response ->
-                unwrap(response.code, response.body?.string().orEmpty())
+                unwrap(response.code, response.body.string())
             }
         }
 
@@ -144,14 +121,14 @@ object ApiClient {
                 .build()
             Network.http.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    val raw = response.body?.string().orEmpty()
+                    val raw = response.body.string()
                     val message = runCatching {
                         json.parseToJsonElement(raw).jsonObject["error"]?.jsonObject
                             ?.get("message")?.jsonPrimitive?.contentOrNull
                     }.getOrNull() ?: "This Quickie has already been opened or is unavailable."
                     throw ApiException(message)
                 }
-                (response.body?.bytes() ?: error("Media unavailable")) to
+                response.body.bytes() to
                     (response.header("Content-Type") ?: "image/webp")
             }
         }
@@ -166,14 +143,14 @@ object ApiClient {
                 .build()
             Network.http.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    val raw = response.body?.string().orEmpty()
+                    val raw = response.body.string()
                     val message = runCatching {
                         json.parseToJsonElement(raw).jsonObject["error"]?.jsonObject
                             ?.get("message")?.jsonPrimitive?.contentOrNull
                     }.getOrNull() ?: "This group media is unavailable."
                     throw ApiException(message)
                 }
-                (response.body?.bytes() ?: error("Media unavailable")) to
+                response.body.bytes() to
                     (response.header("Content-Type") ?: "image/webp")
             }
         }

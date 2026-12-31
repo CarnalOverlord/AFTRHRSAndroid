@@ -1,6 +1,7 @@
 package za.co.aftrhrs.data
 
 import android.content.Context
+import androidx.core.content.edit
 import android.content.SharedPreferences
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -34,6 +35,8 @@ object Network {
     fun cookieHeader(): String = cookieJar.loadForRequest(ApiClient.ORIGIN.toHttpUrl())
         .joinToString("; ") { "${it.name}=${it.value}" }
 
+    fun hasSessionCookie(): Boolean = cookieJar.hasSessionCookie()
+
     fun clearSessionCookie() = cookieJar.clearSessionCookie()
 }
 
@@ -47,10 +50,10 @@ private class PersistentCookieJar(private val preferences: SharedPreferences) : 
         removeExpired()
     }
 
-    @Synchronized override fun saveFromResponse(url: HttpUrl, incoming: List<Cookie>) {
-        incoming.forEach { fresh ->
-            cookies.removeAll { it.name == fresh.name && it.domain == fresh.domain && it.path == fresh.path }
-            if (fresh.expiresAt > System.currentTimeMillis()) cookies += fresh
+    @Synchronized override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        cookies.forEach { fresh ->
+            this.cookies.removeAll { it.name == fresh.name && it.domain == fresh.domain && it.path == fresh.path }
+            if (fresh.expiresAt > System.currentTimeMillis()) this.cookies += fresh
         }
         persist()
     }
@@ -65,8 +68,13 @@ private class PersistentCookieJar(private val preferences: SharedPreferences) : 
         persist()
     }
 
+    @Synchronized fun hasSessionCookie(): Boolean {
+        removeExpired().also { if (it) persist() }
+        return cookies.any { it.name == "ah_session" }
+    }
+
     private fun removeExpired(): Boolean = cookies.removeAll { it.expiresAt <= System.currentTimeMillis() }
-    private fun persist() = preferences.edit().putStringSet(KEY, cookies.map { it.toString() }.toSet()).apply()
+    private fun persist() = preferences.edit { putStringSet(KEY, cookies.map { it.toString() }.toSet()) }
 
     private companion object { const val KEY = "cookies" }
 }

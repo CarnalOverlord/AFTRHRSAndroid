@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -41,9 +42,9 @@ import za.co.aftrhrs.AppViewModel
 import za.co.aftrhrs.data.*
 import java.time.Instant
 
-private val PulseAccent = Color(0xFFD95BFF)
-private val PulseSurface = Color(0xFF211927)
-private val PulseMuted = Color(0xFFB8AEBE)
+private val PulseAccent = HotPink
+private val PulseSurface = Panel
+private val PulseMuted = Muted
 
 private class PulseState {
     val repo = PulseRepository()
@@ -59,7 +60,7 @@ private class PulseState {
         try { val value=repo.me(); me=value; updateOffset(value.serverTime); if(value.session!=null && active==null) { me=value.copy(session=null); repo.end() } }
         catch(e:Exception) { error=prettyPulseError(e) }
     }
-    private fun updateOffset(raw:String?) { raw?.let { runCatching { offset=Instant.parse(it).toEpochMilli()-System.currentTimeMillis() } } }
+    private fun updateOffset(raw:String?) { raw?.let { runCatching { offset=Instant.parse(it).toEpochMilli()-System.currentTimeMillis() }.discard() } }
     suspend fun refresh() { requestGeneration++; val generation=requestGeneration; pageJob?.cancel();refreshJob?.cancel();pagination.reset();cursor=null;ended=false;loading=true;loadingMore=false;error=null;pulses=emptyList(); try { fetch(null,generation,true) } finally { if(generation==requestGeneration)loading=false } }
     suspend fun more() { if(loading||loadingMore||ended)return; val c=cursor ?: return; if(!pagination.begin(c)){ended=true;cursor=null;return}; fetch(c,requestGeneration,false) }
     private suspend fun fetch(c:String?,generation:Int,replace:Boolean) {
@@ -107,7 +108,7 @@ private fun prettyPulseError(e:Throwable):String = when(prettyPulseCode(e)) {
     if(composer){ PulseComposer(vm,state,onClose={composer=false},openPremium=openPremium);return }
     selected?.let { pulse-> PulseDetail(vm,state,pulse,onClose={selected=null;state.detail=null});return }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){IconButton(close){Icon(Icons.Default.ArrowBack,"Back")};Column(Modifier.weight(1f)){Text("Pulse",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=Color.White);Text("Discover what members are feeling right now",color=PulseMuted)};Icon(Icons.Default.GraphicEq,"Pulse",tint=PulseAccent,modifier=Modifier.size(30.dp))}
+        Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){IconButton(close){Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back")};Column(Modifier.weight(1f)){Text("Pulse",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=Color.White);Text("Discover what members are feeling right now",color=PulseMuted)};Icon(Icons.Default.GraphicEq,"Pulse",tint=PulseAccent,modifier=Modifier.size(30.dp))}
         if(state.error!=null && state.pulses.isEmpty()) Column(Modifier.fillMaxWidth().padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){Text(state.error!!,color=PulseMuted,textAlign=TextAlign.Center);ElectricButton({scope.launch{state.refreshMe();state.refresh()}}){Text("Try again")}}
         else PullToRefreshBox(isRefreshing=state.loading,onRefresh={scope.launch{state.refreshMe();state.refresh() }},modifier=Modifier.fillMaxSize()) {
             LazyColumn(contentPadding=PaddingValues(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -129,7 +130,7 @@ private fun prettyPulseError(e:Throwable):String = when(prettyPulseCode(e)) {
 
 @Composable private fun PulseHero(state:PulseState,onCreate:()->Unit){
     val shape=RoundedCornerShape(26.dp)
-    Box(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xFF351044),Color(0xFF20112F),Color(0xFF120D1B)))).border(1.dp,PulseAccent.copy(alpha=.45f),shape)){
+    Box(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xFF211631),Color(0xFF171020),Panel))).border(1.dp,Brush.linearGradient(listOf(HotPink.copy(alpha=.7f),Electric.copy(alpha=.65f),Cyan.copy(alpha=.75f))),shape)){
         Box(Modifier.align(Alignment.TopEnd).padding(top=10.dp,end=16.dp).size(96.dp).background(PulseAccent.copy(alpha=.12f),RoundedCornerShape(48.dp)))
         Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
@@ -154,7 +155,7 @@ private fun prettyPulseError(e:Throwable):String = when(prettyPulseCode(e)) {
     Row(Modifier.fillMaxWidth().background(PulseSurface,RoundedCornerShape(18.dp)).border(1.dp,tint.copy(alpha=.28f),RoundedCornerShape(18.dp)).padding(horizontal=14.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         Box(Modifier.size(36.dp).background(tint.copy(alpha=.13f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){Icon(if(canPublish)Icons.Default.VerifiedUser else Icons.Default.LockOpen,null,tint=tint,modifier=Modifier.size(19.dp))}
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
-            Text(when{eligible==false->"Publishing unavailable";canPublish&&entitlement?.source=="HAPPY_HOUR"->"Happy Hour publishing is on";canPublish->"Premium publishing is on";else->"Your preferences are ready"},color=Color.White,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.bodyMedium)
+            Text(when{eligible==false->"Publishing unavailable";canPublish&&entitlement.source=="HAPPY_HOUR"->"Happy Hour publishing is on";canPublish->"Premium publishing is on";else->"Your preferences are ready"},color=Color.White,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.bodyMedium)
             Text(when{eligible==false->"Your account is not currently eligible.";canPublish->"You can publish an intention now.";else->"Premium unlocks publishing. Preferences stay free."},color=PulseMuted,style=MaterialTheme.typography.bodySmall)
         }
         if(eligible!=false&&!canPublish)TextButton(openPremium){Text("Explore",color=PulseAccent,fontWeight=FontWeight.Bold)}
@@ -163,7 +164,7 @@ private fun prettyPulseError(e:Throwable):String = when(prettyPulseCode(e)) {
 
 @Composable private fun ActivePulseCard(pulse:PulseSession,state:PulseState,now:Long,onEdit:()->Unit,onEnd:()->Unit){
     val shape=RoundedCornerShape(22.dp)
-    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF2E1737),PulseSurface)),shape).border(1.dp,PulseAccent.copy(alpha=.42f),shape).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF211631),Color(0xFF171020),PulseSurface)),shape).border(1.dp,Brush.linearGradient(listOf(HotPink.copy(alpha=.72f),Electric.copy(alpha=.55f),Cyan.copy(alpha=.65f))),shape).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){Text("YOUR SIGNAL IS LIVE",color=PulseAccent,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium,modifier=Modifier.weight(1f));Surface(color=PulseAccent.copy(alpha=.16f),shape=RoundedCornerShape(50)){Text(remainingLabel(pulse.expiresAt,now,state.offset),modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp),color=PulseAccent,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)}}
         Text(pulse.primaryIntent.title,color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
         if(pulse.secondaryIntents.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){pulse.secondaryIntents.forEach{PulseTag(it.title)}}
@@ -183,7 +184,7 @@ private fun prettyPulseError(e:Throwable):String = when(prettyPulseCode(e)) {
     val shape=CircleShape
     var unavailable by remember(photoUrl){mutableStateOf(false)}
     val image=remember(photoUrl){photoUrl?.let{ImageRequest.Builder(context).data(ApiClient.mediaUrl(it)).httpHeaders(ApiClient.imageHeaders()).memoryCachePolicy(coil3.request.CachePolicy.DISABLED).diskCachePolicy(coil3.request.CachePolicy.DISABLED).build()}}
-    Box(Modifier.size(58.dp).clip(shape).background(Brush.linearGradient(listOf(PulseAccent.copy(alpha=.34f),Color(0xFF552A68)))).border(1.dp,PulseAccent.copy(alpha=.55f),shape),contentAlignment=Alignment.Center){
+    Box(Modifier.size(58.dp).clip(shape).background(Brush.linearGradient(listOf(PulseAccent.copy(alpha=.3f),HotPink.copy(alpha=.42f)))).border(1.dp,PulseAccent.copy(alpha=.55f),shape),contentAlignment=Alignment.Center){
         Text(name?.firstOrNull()?.uppercase()?:"•",color=Color.White,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
         image?.let{AsyncImage(model=it,contentDescription="Profile photo for ${name?:"member"}",modifier=Modifier.fillMaxSize().clip(shape),contentScale=ContentScale.Crop,onError={unavailable=true})}
         if(unavailable)Text("Media unavailable",color=PulseMuted,style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
@@ -202,7 +203,7 @@ private fun prettyPulseError(e:Throwable):String = when(prettyPulseCode(e)) {
 private fun remainingLabel(expiry:String,now:Long,offset:Long):String{val seconds=pulseRemainingSeconds(expiry,now,offset);return when{seconds<=0->"Expired";seconds<=60->"<1 min left";else->"${(seconds+59)/60}m left"}}
 @Composable private fun PulseCard(p:PulseSummary,now:Long,offset:Long,onClick:()->Unit){
     val shape=RoundedCornerShape(22.dp)
-    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF271930),Color(0xFF17121D))),shape).border(1.dp,Color.White.copy(alpha=.08f),shape).clickable(onClick=onClick).padding(15.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF211631),Color(0xFF171020),Panel)),shape).border(1.dp,Brush.linearGradient(listOf(HotPink.copy(alpha=.65f),Electric.copy(alpha=.48f),Cyan.copy(alpha=.6f))),shape).clickable(onClick=onClick).padding(15.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
             PulseAvatar(p.displayName,p.photoUrl)
             Column(Modifier.weight(1f)){Text(p.displayName?:"Member",color=Color.White,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium,maxLines=1);Text("IS OPEN TO",color=PulseMuted,style=MaterialTheme.typography.labelSmall)}
@@ -211,7 +212,7 @@ private fun remainingLabel(expiry:String,now:Long,offset:Long):String{val second
         Text(p.primaryIntent.title,color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
         if(p.secondaryIntents.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){p.secondaryIntents.forEach{PulseTag(it.title)}}
         p.message?.takeIf{it.isNotBlank()}?.let{Text(it,Modifier.fillMaxWidth().background(Color.Black.copy(alpha=.18f),RoundedCornerShape(14.dp)).padding(12.dp),color=PulseMuted,maxLines=3)}
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Open Pulse",color=PulseAccent,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Icon(Icons.Default.ArrowForward,null,tint=PulseAccent,modifier=Modifier.size(18.dp))}
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Open Pulse",color=PulseAccent,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Icon(Icons.AutoMirrored.Filled.ArrowForward,null,tint=PulseAccent,modifier=Modifier.size(18.dp))}
     }
 }
 
@@ -226,9 +227,108 @@ private val composerValuesSaver = listSaver<MutableState<ComposerValues>,String>
         duration=saved.getOrNull(4)?.toIntOrNull()?.takeIf{it in setOf(30,60,120,240)}?:60
     ))}
 )
-@Composable private fun PulseComposer(vm:AppViewModel,state:PulseState,onClose:()->Unit,openPremium:()->Unit){var form by rememberSaveable(saver=composerValuesSaver){mutableStateOf(ComposerValues())};var saving by remember{mutableStateOf(false)};var initialized by remember{mutableStateOf(false)};val scope=rememberCoroutineScope();val active=state.active
-    LaunchedEffect(active,state.me?.preferences){if(!initialized){val p=active;val prefs=state.me?.preferences;form=if(p!=null)ComposerValues(p.primaryIntent,p.secondaryIntents.filter{it!=p.primaryIntent}.take(3),p.message.orEmpty(),p.visibility,60)else if(prefs!=null)ComposerValues(prefs.primaryIntent?:PulseIntention.RIGHT_NOW,prefs.secondaryIntents.filter{it!=prefs.primaryIntent}.take(3),prefs.message.orEmpty(),prefs.visibility?:PulseVisibility.GRID,prefs.durationMinutes?:60)else form;initialized=true}}
-    BackHandler(enabled=saving){ };Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClose,enabled=!saving){Icon(Icons.Default.Close,"Close")};Text(if(active!=null)"Edit Pulse"else"New Pulse",style=MaterialTheme.typography.headlineSmall,color=Color.White,fontWeight=FontWeight.Bold)};PulseSection("Primary intention · choose one"){PulseIntention.entries.forEach{option->ChoiceRow(option.title,form.primary==option){form=form.copy(primary=option,secondary=form.secondary.filter{it!=option})}}};PulseSection("Also open to · up to three"){PulseIntention.entries.filter{it!=form.primary}.forEach{option->ChoiceRow(option.title,option in form.secondary,enabled=option in form.secondary||form.secondary.size<3){form=form.copy(secondary=if(option in form.secondary)form.secondary-option else form.secondary+option)}}};PulseSection("Optional message"){OutlinedTextField(form.message,{form=form.copy(message=it.take(120))},modifier=Modifier.fillMaxWidth(),label={Text("Add a short note")},keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences),maxLines=4);Text("${form.message.length}/120",Modifier.align(Alignment.End),color=PulseMuted)};PulseSection("Who can see this?"){PulseVisibility.entries.forEach{option->Column(Modifier.fillMaxWidth().clickable{form=form.copy(visibility=option)}.padding(vertical=7.dp)){Row(verticalAlignment=Alignment.CenterVertically){Text(option.title,color=Color.White,modifier=Modifier.weight(1f));RadioButton(form.visibility==option,{form=form.copy(visibility=option)})};Text(option.description,color=PulseMuted,style=MaterialTheme.typography.bodySmall)}}};PulseSection("Duration"){Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(30,60,120,240).forEach{n->FilterChip(form.duration==n,{form=form.copy(duration=n)},label={Text("$n min")})}}};if(state.me?.eligible==false)Text("Your account is not currently eligible. Premium may not change account eligibility.",color=PulseMuted);Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){OutlinedButton(onClick={if(!saving){saving=true;scope.launch{try{state.repo.save(payload(form));state.refreshMe();onClose()}catch(e:Exception){state.error=prettyPulseError(e)}finally{saving=false}}}},modifier=Modifier.weight(1f),enabled=!saving){Text("Save preferences")};ElectricButton(onClick={if(!saving){saving=true;scope.launch{try{state.repo.publish(payload(form));state.refreshMe();state.refresh();onClose()}catch(e:Exception){val code=prettyPulseCode(e);state.error=prettyPulseError(e);if(code=="PREMIUM_REQUIRED"&&state.me?.eligible!=false)openPremium()}finally{saving=false}}}},modifier=Modifier.weight(1f),enabled=!saving&&state.me?.eligible!=false){if(saving)CircularProgressIndicator(Modifier.size(18.dp),color=Color.White,strokeWidth=2.dp)else Text(if(active!=null)"Update Pulse"else"Publish Pulse")}};Spacer(Modifier.height(30.dp))}}
+@Composable private fun PulseComposer(vm: AppViewModel, state: PulseState, onClose: () -> Unit, openPremium: () -> Unit) {
+    var form by rememberSaveable(saver = composerValuesSaver) { mutableStateOf(ComposerValues()) }
+    var saving by remember { mutableStateOf(false) }
+    var initialized by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val active = state.active
+    LaunchedEffect(active, state.me?.preferences) {
+        if (!initialized) {
+            val p = active
+            val prefs = state.me?.preferences
+            form = if (p != null) ComposerValues(p.primaryIntent, p.secondaryIntents.filter { it != p.primaryIntent }.take(3), p.message.orEmpty(), p.visibility, 60)
+            else if (prefs != null) ComposerValues(prefs.primaryIntent ?: PulseIntention.RIGHT_NOW, prefs.secondaryIntents.filter { it != prefs.primaryIntent }.take(3), prefs.message.orEmpty(), prefs.visibility ?: PulseVisibility.GRID, prefs.durationMinutes ?: 60)
+            else form
+            initialized = true
+        }
+    }
+    BackHandler(enabled = saving) {}
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClose, enabled = !saving) { Icon(Icons.Default.Close, "Close") }
+            Text(if (active != null) "Edit Pulse" else "New Pulse", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        PulseSection("Primary intention - choose one") {
+            PulseIntention.entries.forEach { option ->
+                ChoiceRow(option.title, form.primary == option) {
+                    form = form.copy(primary = option, secondary = form.secondary.filter { it != option })
+                }
+            }
+        }
+        PulseSection("Also open to - up to three") {
+            PulseIntention.entries.filter { it != form.primary }.forEach { option ->
+                ChoiceRow(option.title, option in form.secondary, enabled = option in form.secondary || form.secondary.size < 3) {
+                    form = form.copy(secondary = if (option in form.secondary) form.secondary - option else form.secondary + option)
+                }
+            }
+        }
+        PulseSection("Optional message") {
+            OutlinedTextField(form.message, { form = form.copy(message = it.take(120)) }, modifier = Modifier.fillMaxWidth(), label = { Text("Add a short note") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), maxLines = 4)
+            Text("${form.message.length}/120", Modifier.align(Alignment.End), color = PulseMuted)
+        }
+        PulseSection("Who can see this?") {
+            PulseVisibility.entries.forEach { option ->
+                Column(Modifier.fillMaxWidth().clickable { form = form.copy(visibility = option) }.padding(vertical = 7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(option.title, color = Color.White, modifier = Modifier.weight(1f))
+                        RadioButton(form.visibility == option, { form = form.copy(visibility = option) })
+                    }
+                    Text(option.description, color = PulseMuted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        PulseSection("Duration") {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(30, 60, 120, 240).forEach { n ->
+                    FilterChip(form.duration == n, { form = form.copy(duration = n) }, label = { Text("$n min") })
+                }
+            }
+        }
+        if (state.me?.eligible == false) Text("Your account is not currently eligible. Premium may not change account eligibility.", color = PulseMuted)
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            OutlinedButton(onClick = {
+                if (!saving) {
+                    saving = true
+                    scope.launch {
+                        try {
+                            state.repo.save(payload(form))
+                            state.refreshMe()
+                            onClose()
+                        } catch (e: Exception) {
+                            state.error = prettyPulseError(e)
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
+            }, modifier = Modifier.weight(1f), enabled = !saving) { Text("Save preferences") }
+            ElectricButton(onClick = {
+                if (!saving) {
+                    saving = true
+                    scope.launch {
+                        try {
+                            state.repo.publish(payload(form))
+                            state.refreshMe()
+                            state.refresh()
+                            onClose()
+                        } catch (e: Exception) {
+                            val code = prettyPulseCode(e)
+                            state.error = prettyPulseError(e)
+                            if (code == "PREMIUM_REQUIRED" && state.me?.eligible != false) openPremium()
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
+            }, modifier = Modifier.weight(1f), enabled = !saving && state.me?.eligible != false) {
+                if (saving) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                else Text(if (active != null) "Update Pulse" else "Publish Pulse")
+            }
+        }
+        Spacer(Modifier.height(30.dp))
+    }
+}
 private fun payload(f:ComposerValues)=PulseSavePayload(f.primary,f.secondary.distinct().filter{it!=f.primary}.take(3),f.message.trim().ifBlank{null},f.visibility,f.duration)
 @Composable private fun PulseSection(title:String,content:@Composable ColumnScope.()->Unit){Column(Modifier.fillMaxWidth().background(PulseSurface,RoundedCornerShape(18.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){Text(title,color=PulseAccent,fontWeight=FontWeight.Bold);content()}}
 @Composable private fun ChoiceRow(title:String,checked:Boolean,enabled:Boolean=true,onClick:()->Unit){Row(Modifier.fillMaxWidth().clickable(enabled=enabled,onClick=onClick).padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text(title,color=if(enabled)Color.White else PulseMuted,modifier=Modifier.weight(1f));Checkbox(checked,{onClick()},enabled=enabled,colors=CheckboxDefaults.colors(checkedColor=PulseAccent))}}
@@ -237,7 +337,7 @@ private fun payload(f:ComposerValues)=PulseSavePayload(f.primary,f.secondary.dis
     var text by rememberSaveable(summary.id){mutableStateOf("")};var sending by remember{mutableStateOf(false)};var attempt by rememberSaveable(summary.id){mutableStateOf<PulseResponseSubmission?>(null)};var reportOpen by remember(summary.id){mutableStateOf(false)};val scope=rememberCoroutineScope()
     val p=state.detail?:summary
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
-        Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClose,enabled=!sending){Icon(Icons.Default.ArrowBack,"Back")};Text("Pulse details",modifier=Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,color=Color.White,fontWeight=FontWeight.Bold);if(!p.userId.isNullOrBlank())IconButton(onClick={reportOpen=true},enabled=!sending){Icon(Icons.Default.Flag,"Report this member")}}
+        Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClose,enabled=!sending){Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back")};Text("Pulse details",modifier=Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,color=Color.White,fontWeight=FontWeight.Bold);if(!p.userId.isNullOrBlank())IconButton(onClick={reportOpen=true},enabled=!sending){Icon(Icons.Default.Flag,"Report this member")}}
         if(state.detailLoading)LinearProgressIndicator(Modifier.fillMaxWidth(),color=PulseAccent);PulseCard(p,state.now,state.offset){}
         PulseSection("Send a response"){
             OutlinedTextField(text,{value->text=value.take(2000);attempt=attempt?.forUpdatedMessage(text)},modifier=Modifier.fillMaxWidth(),label={Text("Write a message")},minLines=3,maxLines=6,enabled=!sending)

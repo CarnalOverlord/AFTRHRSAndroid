@@ -1,6 +1,6 @@
 # Android child safety API contract
 
-The backend is authoritative for account status, age assurance, report eligibility, report review, and media access. Android checks form usability only; it does not grant access or decide whether a report is valid.
+The backend is authoritative for account status, adult account eligibility, optional manual ID review, report eligibility, report review, and media access. Android checks form usability only; it does not grant access or decide whether a report is valid.
 
 ## Session and registration
 
@@ -8,7 +8,7 @@ The backend is authoritative for account status, age assurance, report eligibili
 - A `401` authentication response revokes the local authenticated session. Android clears the cookie and account-scoped state and returns to sign-in.
 - A `403` feature or entitlement response does not by itself revoke the session.
 - Registration presents the adults-only disclosure, age confirmation and policy links, then uses the existing registration consent field. The API does not currently persist a distinct Child Safety Standards policy-version acceptance record.
-- Backend registration, age assurance, consent, liveness, email verification and optional identity checks remain authoritative.
+- Backend adult account eligibility, consent, email verification and optional manual ID review remain authoritative.
 
 ## Member reports
 

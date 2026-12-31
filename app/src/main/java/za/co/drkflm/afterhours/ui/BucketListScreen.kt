@@ -50,8 +50,8 @@ fun BucketListProfileSection(userId: String, isOwnProfile: Boolean) {
     if (items.isNotEmpty()) {
         Column(Modifier.fillMaxWidth().background(Color(0xFF20182E), RoundedCornerShape(16.dp)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Bucket List", color = Color(0xFFCF9CFF), fontWeight = FontWeight.Bold)
-            if (sharedCount > 0) Text("$sharedCount shared experiences", color = Color(0xFFCF9CFF))
+            Text("Bucket List", color = Lavender, fontWeight = FontWeight.Bold)
+            if (sharedCount > 0) Text("$sharedCount shared experiences", color = Lavender)
             items.forEach { item ->
                 Text((if (item.shared) "♥  " else "✦  ") + item.label, color = Color.White)
             }
@@ -127,24 +127,24 @@ fun BucketListEditorSection(openPremium: () -> Unit) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Bucket List · Premium", color = Color(0xFFCF9CFF), fontWeight = FontWeight.Bold)
+        Text("Bucket List · Premium", color = Lavender, fontWeight = FontWeight.Bold)
         Text("${selected.size} of $maxItems experiences selected", color = Color.White)
         if (premiumRequired) OutlinedButton(onClick = openPremium) { Text("Explore Premium") }
         if (!premiumRequired) OutlinedTextField(search, { search = it; page = 1 }, label = { Text("Search experiences") }, modifier = Modifier.fillMaxWidth())
         if (!premiumRequired && selected.isNotEmpty()) {
-            Text("Your selected experiences", color = Color(0xFFCF9CFF), fontWeight = FontWeight.SemiBold)
+            Text("Your selected experiences", color = Lavender, fontWeight = FontWeight.SemiBold)
             selected.forEach { item ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("✓  ${item.label}", color = Color(0xFFCF9CFF), modifier = Modifier.weight(1f))
+                    Text("✓  ${item.label}", color = Lavender, modifier = Modifier.weight(1f))
                     TextButton(onClick = { updateSelection(item, chosen = true) }, enabled = !busy) { Text("Remove") }
                 }
             }
         }
         if (!premiumRequired && search.trim().length < 2) {
-            Text("Search by name to browse experiences.", color = Color(0xFFB9ADC9), style = MaterialTheme.typography.bodySmall)
+            Text("Search by name to browse experiences.", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
         if (!premiumRequired && search.trim().length >= 2) {
-            if (!busy && catalogue.isEmpty()) Text("No matching experiences found.", color = Color(0xFFB9ADC9))
+            if (!busy && catalogue.isEmpty()) Text("No matching experiences found.", color = Muted)
             catalogue.forEach { item ->
                 val chosen = selected.any { it.id == item.id }
                 OutlinedButton(

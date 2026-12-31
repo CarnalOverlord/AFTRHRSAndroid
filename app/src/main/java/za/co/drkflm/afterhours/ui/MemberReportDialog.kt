@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -85,7 +85,7 @@ fun MemberReportDialog(
                             Spacer(Modifier.height(6.dp))
                             Text("If a child is in immediate danger, contact local emergency services or police.")
                             TextButton(onClick = { PublicLinks.open(context, PublicLinks.CHILD_SAFETY_STANDARDS) { error = "Unable to open the Child Safety Standards. Check your connection and try again." } }) {
-                                Icon(Icons.Default.OpenInNew, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
                                 Text(" Child Safety Standards")
                             }
                         }

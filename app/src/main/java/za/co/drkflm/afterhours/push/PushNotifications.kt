@@ -18,22 +18,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import za.co.aftrhrs.calls.NativeCalls
-import za.co.aftrhrs.calls.CallNotifications
 import za.co.aftrhrs.MainActivity
 import za.co.aftrhrs.R
 import za.co.aftrhrs.data.ApiClient
+import za.co.aftrhrs.data.discard
 import za.co.aftrhrs.data.obj
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 object PushNotifications {
     fun clearDelivered(context: android.content.Context) {
-        context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.filter { it.id != CallNotifications.NOTIFICATION_ID }.forEach { NotificationManagerCompat.from(context).cancel(it.tag, it.id) }
+        context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.forEach { NotificationManagerCompat.from(context).cancel(it.tag, it.id) }
     }
 
+    @Suppress("DEPRECATION") // The push API still accepts FCM tokens; migrate client and server together to FIDs.
     private suspend fun token(): String = suspendCancellableCoroutine { continuation ->
-        FirebaseMessaging.getInstance().token
+        FirebaseMessaging.getInstance().getToken()
             .addOnSuccessListener { continuation.resume(it) }
             .addOnFailureListener { continuation.resumeWithException(it) }
     }
@@ -51,29 +51,27 @@ object PushNotifications {
     suspend fun register() {
         val value = token()
         ApiClient.request("push/register", HttpMethod.Post, registration(value))
-        NativeCalls.updatePushToken(value)
     }
 
     suspend fun unregister() {
         val value = token()
-        runCatching { ApiClient.request("push/unregister", HttpMethod.Post, obj("token" to value)) }
+        runCatching { ApiClient.request("push/unregister", HttpMethod.Post, obj("token" to value)) }.discard()
     }
 }
 
 class AftrhrsMessagingService : FirebaseMessagingService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Deprecated("Firebase Messaging invokes this token refresh callback.")
     override fun onNewToken(token: String) {
-        super.onNewToken(token)
         serviceScope.launch {
-            runCatching { ApiClient.request("push/register", HttpMethod.Post, PushNotifications.registration(token)) }.onSuccess { NativeCalls.updatePushToken(token) }
+            runCatching { ApiClient.request("push/register", HttpMethod.Post, PushNotifications.registration(token)) }.discard()
         }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         val data = message.data
-        if (data["type"] == "INCOMING_CALL") { NativeCalls.incomingPush(data); return }
         if (MainActivity.isForeground) return
         val type = data["type"].orEmpty()
         val title = message.notification?.title ?: data["title"] ?: "AFTRHRS"

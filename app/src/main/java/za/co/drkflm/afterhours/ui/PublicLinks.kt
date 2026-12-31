@@ -2,7 +2,7 @@ package za.co.aftrhrs.ui
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 
 object PublicLinks {
     const val CHILD_SAFETY_STANDARDS = "https://aftrhrs.co.za/child-safety"
@@ -13,7 +13,7 @@ object PublicLinks {
     const val SUPPORT = "https://aftrhrs.co.za/contact"
 
     fun open(context: Context, url: String, onUnavailable: () -> Unit = {}) {
-        val uri = runCatching { Uri.parse(url) }.getOrNull()
+        val uri = runCatching { url.toUri() }.getOrNull()
         if (uri?.scheme != "https" || uri.host != "aftrhrs.co.za") {
             onUnavailable()
             return

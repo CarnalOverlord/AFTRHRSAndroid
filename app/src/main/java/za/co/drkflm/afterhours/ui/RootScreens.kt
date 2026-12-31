@@ -20,8 +20,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.Lifecycle
@@ -47,7 +49,6 @@ import android.content.Context
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -57,6 +58,7 @@ import za.co.aftrhrs.AppViewModel
 import za.co.aftrhrs.R
 import za.co.aftrhrs.SessionPhase
 import za.co.aftrhrs.data.ApiClient
+import za.co.aftrhrs.data.discard
 import za.co.aftrhrs.data.obj
 import java.io.File
 import java.time.LocalDate
@@ -71,7 +73,7 @@ import kotlin.coroutines.resume
     LaunchedEffect(lifecycleOwner, locationAllowed, locationSharing) {
         if (locationAllowed && locationSharing) lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                runCatching { publishCurrentLocation(context) }
+                runCatching { publishCurrentLocation(context) }.discard()
                 delay(60_000)
             }
         }
@@ -95,7 +97,7 @@ import kotlin.coroutines.resume
     LaunchedEffect(lifecycleOwner, sessionActive) {
         if (sessionActive) lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                runCatching { vm.refresh() }
+                runCatching { vm.refresh() }.discard()
                 delay(30_000)
             }
         }
@@ -109,11 +111,10 @@ import kotlin.coroutines.resume
         ) { phase ->
             when (phase) {
                 SessionPhase.Loading -> LaunchScreen()
-                SessionPhase.SignedOut -> NightBackground { AuthScreen(vm) }
+                SessionPhase.SignedOut -> LoginBackground { AuthScreen(vm) }
                 SessionPhase.SignedIn -> NightBackground {
                     when {
                         locked -> LockScreen(authenticating, authError, unlock)
-                        !vm.canEnter -> LivenessGateScreen(vm)
                         else -> MainTabs(vm, lockEnabled, setLock)
                     }
                 }
@@ -125,31 +126,56 @@ import kotlin.coroutines.resume
 
 @Composable private fun LaunchScreen() {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val imageWidth = 941.dp
-        val imageHeight = 1672.dp
-        val scale = maxOf(maxWidth.value / imageWidth.value, maxHeight.value / imageHeight.value)
-        val renderedWidth = imageWidth * scale
-        val renderedHeight = imageHeight * scale
-        val imageTop = (maxHeight - renderedHeight) / 2
-
         Image(
-            painter = painterResource(R.drawable.splash_neon_moon),
+            painter = painterResource(R.drawable.splash_background),
             contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier.align(Alignment.Center).size(renderedWidth, renderedHeight)
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        val loaderOffset = maxHeight * .14f
+        Box(
+            Modifier.align(Alignment.Center).offset(y = loaderOffset).size(112.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(Electric.copy(alpha = .2f), HotPink.copy(alpha = .12f), Color.Transparent),
+                    ),
+                    CircleShape,
+                ),
         )
         AFTRHRSNeonLoader(
-            modifier = Modifier.align(Alignment.TopCenter).offset(y = 1240.dp * scale + imageTop - 24.dp)
+            modifier = Modifier.align(Alignment.Center).offset(y = loaderOffset),
+            size = 72.dp,
         )
     }
 }
 
 @Composable private fun LockScreen(busy: Boolean, error: String?, unlock: () -> Unit) = Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
-    Image(painterResource(R.drawable.crescent_logo), "AFTRHRS", Modifier.fillMaxWidth(.6f)); Icon(Icons.Default.Lock, null, tint=Lavender, modifier=Modifier.size(48.dp)); Spacer(Modifier.height(16.dp)); Text("AFTRHRS is locked", style=MaterialTheme.typography.headlineSmall, fontWeight=FontWeight.Bold); Text("Unlock with biometrics or your device credential to continue.", color=Muted, textAlign=TextAlign.Center); Spacer(Modifier.height(24.dp)); NeonButton(if (busy) "Authenticating…" else "Unlock AFTRHRS", !busy, unlock); error?.let{Text(it,color=MaterialTheme.colorScheme.error, modifier=Modifier.padding(top=12.dp))}
+    Image(painterResource(R.drawable.wordmark), "AFTRHRS", Modifier.fillMaxWidth(.6f)); Icon(Icons.Default.Lock, null, tint=Lavender, modifier=Modifier.size(48.dp)); Spacer(Modifier.height(16.dp)); Text("AFTRHRS is locked", style=MaterialTheme.typography.headlineSmall, fontWeight=FontWeight.Bold); Text("Unlock with biometrics or your device credential to continue.", color=Muted, textAlign=TextAlign.Center); Spacer(Modifier.height(24.dp)); NeonButton(if (busy) "Authenticating…" else "Unlock AFTRHRS", !busy, unlock); error?.let{Text(it,color=MaterialTheme.colorScheme.error, modifier=Modifier.padding(top=12.dp))}
+}
+
+@Composable private fun LoginBackground(content: @Composable BoxScope.() -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(R.drawable.login_background),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    .58f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = .3f),
+                ),
+            ),
+        )
+        Box(Modifier.fillMaxSize().safeDrawingPadding(), content = content)
+    }
 }
 
 @Composable private fun AuthScreen(vm: AppViewModel) {
-    var join by remember { mutableStateOf(false) }; var email by remember { mutableStateOf("") }; var password by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }; var birth by remember { mutableStateOf(LocalDate.now().minusYears(25).toString()) }; var consent by remember { mutableStateOf(false) }
+    var join by remember { mutableStateOf(false) }; var email by remember { mutableStateOf("") }; val passwordState = rememberTextFieldState(); val password = passwordState.text.toString(); var name by remember { mutableStateOf("") }; var birth by remember { mutableStateOf(LocalDate.now().minusYears(25).toString()) }; var consent by remember { mutableStateOf(false) }
     var recovering by remember { mutableStateOf(false) }
     var recoveryEmail by remember { mutableStateOf("") }
     var recoveryBusy by remember { mutableStateOf(false) }
@@ -162,7 +188,7 @@ import kotlin.coroutines.resume
         PublicLinks.open(context, url) { vm.error.value = "Unable to open this page. Check your connection and try again." }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment=Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(32.dp)); Image(painterResource(R.drawable.wordmark), "AFTRHRS", Modifier.fillMaxWidth().height(120.dp), contentScale=ContentScale.Fit); Text("The night starts here.", color=Lavender, style=MaterialTheme.typography.titleLarge); Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(204.dp))
         if (recovering) {
             Text("Reset your password", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
@@ -189,8 +215,8 @@ import kotlin.coroutines.resume
         }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) { SegmentedButton(!join,{join=false},SegmentedButtonDefaults.itemShape(0,2)){Text("Sign in")}; SegmentedButton(join,{join=true},SegmentedButtonDefaults.itemShape(1,2)){Text("Join")} }
         Spacer(Modifier.height(18.dp)); Column(Modifier.fillMaxWidth().glassCard(), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            if(join){ OutlinedTextField(name,{name=it},label={Text("Display name")},modifier=Modifier.fillMaxWidth()); OutlinedTextField(birth,{birth=it},label={Text("Date of birth (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth()) }
-            OutlinedTextField(email,{email=it},label={Text("Email")},singleLine=true,modifier=Modifier.fillMaxWidth()); OutlinedTextField(password,{password=it},label={Text("Password")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+            if(join){ OutlinedTextField(name,{name=it},label={Text("Display name")},enabled=!vm.authBusy.value,modifier=Modifier.fillMaxWidth()); OutlinedTextField(birth,{birth=it},label={Text("Date of birth (YYYY-MM-DD)")},enabled=!vm.authBusy.value,modifier=Modifier.fillMaxWidth()) }
+            OutlinedTextField(email,{email=it},label={Text("Email")},singleLine=true,enabled=!vm.authBusy.value,modifier=Modifier.fillMaxWidth()); OutlinedSecureTextField(state=passwordState,label={Text("Password")},enabled=!vm.authBusy.value,modifier=Modifier.fillMaxWidth())
             if(join) {
                 Text("AFTRHRS is strictly for individuals aged 18 and older. Child sexual abuse and exploitation are prohibited without exception.", color=Color.White, style=MaterialTheme.typography.bodyMedium)
                 Row(verticalAlignment=Alignment.Top) {
@@ -207,7 +233,7 @@ import kotlin.coroutines.resume
             }
         }
         if (!join) TextButton(onClick={ recoveryEmail=email; recovering=true; recoverySent=false; recoveryError=null }) { Text("Forgot password?") }
-        Spacer(Modifier.height(20.dp)); NeonButton(if(join) "Create account" else "Enter AFTRHRS", email.isNotBlank() && password.length>=8 && (!join || (name.length>=2 && consent && validAdultBirthDate))) { if(join) vm.register(email,password,name,"${birth}T00:00:00Z",consent) else vm.login(email,password) }; Spacer(Modifier.height(18.dp)); Text("Adults only · Be real · Be respectful", color=Muted, style=MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(20.dp)); NeonButton(if(vm.authBusy.value) { if(join) "Creating account…" else "Signing in…" } else if(join) "Create account" else "Enter AFTRHRS", !vm.authBusy.value && email.isNotBlank() && password.length>=8 && (!join || (name.length>=2 && consent && validAdultBirthDate))) { if(join) vm.register(email,password,name,"${birth}T00:00:00Z",consent) else vm.login(email,password) }; if(vm.authBusy.value) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=8.dp)); Spacer(Modifier.height(18.dp)); Text("Adults only · Be real · Be respectful", color=Muted, style=MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center) {
             TextButton(onClick={openPublicPage(PublicLinks.CHILD_SAFETY_STANDARDS)}) { Text("Child Safety Standards") }
             TextButton(onClick={openPublicPage(PublicLinks.CHILD_SAFETY_REPORT)}) { Text("Report a concern") }
@@ -278,7 +304,7 @@ private val verificationSteps=listOf(VerificationStep("ID_FRONT","id-front","Fro
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Image(painterResource(R.drawable.crescent_logo), "AFTRHRS", Modifier.fillMaxWidth(.55f))
+        Image(painterResource(R.drawable.wordmark), "AFTRHRS", Modifier.fillMaxWidth(.55f))
         Text(
             when {
                 awaitingReview -> "Verification pending"
@@ -352,8 +378,6 @@ private val verificationSteps=listOf(VerificationStep("ID_FRONT","id-front","Fro
 private fun MainTabs(vm: AppViewModel, lockEnabled: Boolean, setLock: (Boolean) -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var chatsReselect by remember { mutableIntStateOf(0) }
-    var showStatuses by remember { mutableStateOf(false) }
-    var statusOwnerId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(vm.pendingConversation.value, vm.pendingGroup.value) {
         if (vm.pendingConversation.value != null || vm.pendingGroup.value != null) tab = 2
     }
@@ -387,7 +411,7 @@ private fun MainTabs(vm: AppViewModel, lockEnabled: Boolean, setLock: (Boolean) 
                         modifier = Modifier
                             .weight(1f)
                             .background(
-                                if (active) Electric.copy(alpha = 0.23f)
+                                if (active) HotPink.copy(alpha = 0.2f)
                                 else androidx.compose.ui.graphics.Color.Transparent,
                                 androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
                             )
@@ -424,15 +448,8 @@ private fun MainTabs(vm: AppViewModel, lockEnabled: Boolean, setLock: (Boolean) 
         Box(Modifier.padding(padding)) {
             when (tab) {
                 0 -> DiscoverScreen(vm)
-                1 -> LikesScreen(vm) { ownerId -> statusOwnerId = ownerId; showStatuses = true }
-                2 -> if (showStatuses) StatusCenterScreen(initialOwnerId = statusOwnerId, onClose = { showStatuses = false; statusOwnerId = null }) else Box(Modifier.fillMaxSize()) { InboxScreen(vm, chatsReselect) { ownerId -> statusOwnerId = ownerId; showStatuses = true }; Box(
-                    Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp).size(44.dp).clickable { showStatuses = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(Modifier.matchParentSize().background(Color(0xFF160D20), CircleShape))
-                    StatusGradientRing(Modifier.matchParentSize(), 44.dp, 3.dp)
-                    Icon(Icons.Default.Add, contentDescription = "Add status", tint = Color.White, modifier = Modifier.size(21.dp))
-                } }
+                1 -> LikesScreen(vm)
+                2 -> InboxScreen(vm, chatsReselect)
                 3 -> PremiumScreen(vm)
                 else -> MeScreen(vm, lockEnabled, setLock) { tab = 3 }
             }

@@ -10,7 +10,7 @@ Use a debug build and synthetic accounts only. Do not submit fabricated reports 
 4. Open **Me → About AFTRHRS → Child Safety Standards**.
 5. Sign out and open the standards and concern form from the login screen.
 6. Start registration; verify the adults-only disclosure, age confirmation, Terms, Privacy, Community Guidelines and Child Safety Standards links.
-7. Verify invalid, future and under-18 dates cannot proceed; verify the backend still enforces its existing registration, consent, age assurance, liveness, email verification and optional badge checks.
+7. Verify invalid, future and under-18 dates cannot proceed; verify the backend still enforces its existing adult account eligibility, consent and email verification; manual ID review remains optional.
 8. Open a synthetic member profile and use **Block or report → Report**.
 9. Confirm the four dedicated child-safety categories appear once each, alongside legacy **Underage** and existing ordinary reasons.
 10. Select a child-safety category and confirm the priority, no-copy/no-attach and immediate-danger guidance appears.
@@ -26,7 +26,7 @@ Use a debug build and synthetic accounts only. Do not submit fabricated reports 
 20. Confirm ordinary feature/entitlement `403` responses do not sign the account out.
 21. Simulate media `404`/restriction responses with harmless fixtures; confirm protected image caching is disabled, a neutral placeholder is shown, and restricted video playback stops.
 22. Verify a revoked or expired Quickie cannot be retried in a loop or restored from a local media cache.
-23. Confirm profile, discovery, likes, direct chat, group chat, Vaults, Quickies, Pulse, Spotlight, Bucket List, liveness, optional ID verification, notifications, billing, privacy and blocking still work.
+23. Confirm profile, discovery, likes, direct chat, group chat, Vaults, Quickies, Pulse, Spotlight, Bucket List, optional ID verification, notifications, billing, privacy and blocking still work.
 
 ## Reporting context limits
 
