@@ -40,6 +40,7 @@ class MainActivity : FragmentActivity() {
     private var authenticating by mutableStateOf(false)
     private var authError by mutableStateOf<String?>(null)
     private var pushIntent by mutableStateOf<Intent?>(null)
+    private var appleCallbackUri by mutableStateOf<android.net.Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +51,7 @@ class MainActivity : FragmentActivity() {
         lockEnabled = getPreferences(MODE_PRIVATE).getBoolean("app_lock", false)
         locked = lockEnabled
         pushIntent = intent
+        appleCallbackUri = intent.data?.takeIf(::isAppleCallback)
         setContent {
             AftrhrsTheme {
                 val vm: AppViewModel = viewModel()
@@ -81,13 +83,24 @@ class MainActivity : FragmentActivity() {
                 LaunchedEffect(pushIntent,vm.phase.value){
                     if(vm.phase.value==SessionPhase.SignedIn){pushIntent?.let{vm.routePush(it.getStringExtra("conversationId"),it.getStringExtra("groupId"));pushIntent=null}}
                 }
+                LaunchedEffect(appleCallbackUri,vm.phase.value) {
+                    val callback = appleCallbackUri ?: return@LaunchedEffect
+                    if (vm.phase.value == SessionPhase.Loading) return@LaunchedEffect
+                    appleCallbackUri = null
+                    val state = callback.getQueryParameter("state")
+                    when (callback.getQueryParameter("error")) {
+                        "cancelled" -> vm.cancelAppleSignIn()
+                        null -> if (state.isNullOrBlank()) vm.error.value = "Apple sign-in did not return its state. Please try again." else vm.completeAppleWebSignIn(state)
+                        else -> vm.error.value = "Apple sign-in could not be completed. Please try again."
+                    }
+                }
                 AftrhrsRoot(vm, locked, authenticating, authError, lockEnabled,
                     unlock = ::authenticateUnlock,
                     setLock = { enabled -> authenticate("${if (enabled) "Turn on" else "Turn off"} App Lock") { lockEnabled = enabled; locked = false; getPreferences(MODE_PRIVATE).edit { putBoolean("app_lock", enabled) } } })
             }
         }
     }
-    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);pushIntent=intent}
+    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);pushIntent=intent;appleCallbackUri=intent.data?.takeIf(::isAppleCallback)}
     override fun onStop() { isForeground = false; super.onStop(); if (lockEnabled && !isChangingConfigurations) locked = true }
     override fun onStart() { super.onStart(); isForeground = true; PushNotifications.clearDelivered(this); if (locked) authenticateUnlock() }
     private fun authenticateUnlock() = authenticate("Unlock AFTRHRS") { locked = false }
@@ -104,3 +117,6 @@ class MainActivity : FragmentActivity() {
         prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("AFTRHRS").setSubtitle(reason).setAllowedAuthenticators(authenticators).build())
     }
 }
+
+private fun isAppleCallback(uri: android.net.Uri): Boolean =
+    uri.scheme == "aftrhrs" && uri.host == "auth" && uri.path == "/apple/callback"

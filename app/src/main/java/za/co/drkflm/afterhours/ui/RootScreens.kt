@@ -1,6 +1,7 @@
 package za.co.aftrhrs.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
@@ -183,12 +185,36 @@ import kotlin.coroutines.resume
     var recoveryError by remember { mutableStateOf<String?>(null) }
     val recoveryScope = rememberCoroutineScope()
     val context = LocalContext.current
+    var appleBirth by remember { mutableStateOf(LocalDate.now().minusYears(25).toString()) }
+    var appleConsent by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.appleAuthorizationUrl.value) {
+        val url = vm.appleAuthorizationUrl.value ?: return@LaunchedEffect
+        vm.appleAuthorizationUrl.value = null
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { vm.error.value = "Unable to open Apple sign-in. Check that a browser is installed and try again." }
+    }
     val validAdultBirthDate = remember(birth) { za.co.aftrhrs.data.RegistrationPolicy.isAdultBirthDate(birth) }
     fun openPublicPage(url: String) {
         PublicLinks.open(context, url) { vm.error.value = "Unable to open this page. Check your connection and try again." }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment=Alignment.CenterHorizontally) {
         Spacer(Modifier.height(204.dp))
+        if (vm.appleNeedsProfileSetup.value) {
+            Text("Finish setting up your account", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
+            Text("AFTRHRS is for adults aged 18 and over.", color=Muted, textAlign=TextAlign.Center)
+            OutlinedTextField(vm.appleProfileEmail.value, {}, label={Text("Email address")}, enabled=false, modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(vm.appleProfileName.value, {vm.appleProfileName.value=it}, label={Text("Display name")}, enabled=!vm.authBusy.value, modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(appleBirth, {appleBirth=it}, label={Text("Date of birth (YYYY-MM-DD)")}, enabled=!vm.authBusy.value, modifier=Modifier.fillMaxWidth())
+            Row(verticalAlignment=Alignment.Top) {
+                Checkbox(appleConsent, {appleConsent=it})
+                Text("I confirm that I am 18 or older and agree to the Terms of Use, Community Guidelines and Child Safety Standards.", color=Muted, style=MaterialTheme.typography.bodySmall, modifier=Modifier.padding(top=12.dp))
+            }
+            NeonButton("Continue with Apple", !vm.authBusy.value && vm.appleProfileName.value.trim().length>=2 && appleConsent && za.co.aftrhrs.data.RegistrationPolicy.isAdultBirthDate(appleBirth)) {
+                vm.completeAppleProfile(vm.appleProfileName.value, appleBirth, appleConsent)
+            }
+            TextButton(onClick={vm.cancelAppleSignIn()}) { Text("Back to sign in") }
+            return@Column
+        }
         if (recovering) {
             Text("Reset your password", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
@@ -233,6 +259,13 @@ import kotlin.coroutines.resume
             }
         }
         if (!join) TextButton(onClick={ recoveryEmail=email; recovering=true; recoverySent=false; recoveryError=null }) { Text("Forgot password?") }
+        if (!join) {
+            Spacer(Modifier.height(12.dp))
+            Button(onClick={vm.startAppleSignIn()}, enabled=!vm.authBusy.value, modifier=Modifier.fillMaxWidth().height(50.dp), colors=ButtonDefaults.buttonColors(containerColor=Color.White, contentColor=Color.Black)) { Text("Continue with Apple", fontWeight=FontWeight.SemiBold) }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick={}, enabled=false, modifier=Modifier.fillMaxWidth().height(50.dp)) { Text("Continue with Google") }
+            Text("Google sign in is not set up yet.", color=Muted, style=MaterialTheme.typography.bodySmall, textAlign=TextAlign.Center)
+        }
         Spacer(Modifier.height(20.dp)); NeonButton(if(vm.authBusy.value) { if(join) "Creating account…" else "Signing in…" } else if(join) "Create account" else "Enter AFTRHRS", !vm.authBusy.value && email.isNotBlank() && password.length>=8 && (!join || (name.length>=2 && consent && validAdultBirthDate))) { if(join) vm.register(email,password,name,"${birth}T00:00:00Z",consent) else vm.login(email,password) }; if(vm.authBusy.value) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=8.dp)); Spacer(Modifier.height(18.dp)); Text("Adults only · Be real · Be respectful", color=Muted, style=MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center) {
             TextButton(onClick={openPublicPage(PublicLinks.CHILD_SAFETY_STANDARDS)}) { Text("Child Safety Standards") }

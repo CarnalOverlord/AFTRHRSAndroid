@@ -30,6 +30,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var unread = androidx.compose.runtime.mutableIntStateOf(0); private set
     var pendingConversation = androidx.compose.runtime.mutableStateOf<String?>(null)
     var pendingGroup = androidx.compose.runtime.mutableStateOf<String?>(null)
+    var appleAuthorizationUrl = androidx.compose.runtime.mutableStateOf<String?>(null)
+    var appleNeedsProfileSetup = androidx.compose.runtime.mutableStateOf(false)
+    var appleProfileEmail = androidx.compose.runtime.mutableStateOf("")
+    var appleProfileName = androidx.compose.runtime.mutableStateOf("")
 
     val canEnter: Boolean get() {
         // Liveness and age assurance are not access gates in this app flow.
@@ -172,6 +176,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
         phase.value = SessionPhase.SignedIn
         viewModelScope.launch { reportPlatformVisit(); runCatching { PushNotifications.register() }.discard() }
+    }
+    fun startAppleSignIn() = runAuthTask {
+        val state = java.util.UUID.randomUUID().toString().replace("-", "") + java.util.UUID.randomUUID().toString().replace("-", "")
+        val nonce = java.util.UUID.randomUUID().toString().replace("-", "") + java.util.UUID.randomUUID().toString().replace("-", "")
+        val response = ApiClient.request("auth/apple/start", HttpMethod.Post, obj("platform" to "android", "state" to state, "nonce" to nonce)).jsonObject
+        val authorizationUrl = response.strOrNull("authorizationUrl") ?: error("Apple sign-in is not configured for Android yet.")
+        getApplication<Application>().getSharedPreferences("apple_sign_in", 0).edit().putString("state", state).apply()
+        appleAuthorizationUrl.value = authorizationUrl
+    }
+    fun completeAppleWebSignIn(state: String) = runAuthTask {
+        val preferences = getApplication<Application>().getSharedPreferences("apple_sign_in", 0)
+        if (preferences.getString("state", null) != state) error("Apple sign-in state did not match. Please try again.")
+        val response = ApiClient.request("auth/apple/complete", HttpMethod.Post, obj("state" to state)).jsonObject
+        if (response["needsProfileSetup"]?.jsonPrimitive?.booleanOrNull == true) {
+            appleNeedsProfileSetup.value = true
+            appleProfileEmail.value = response.strOrNull("email") ?: ""
+            appleProfileName.value = response.strOrNull("displayName") ?: ""
+            return@runAuthTask
+        }
+        preferences.edit().remove("state").apply()
+        finishAppleSignIn()
+    }
+    fun completeAppleProfile(name: String, birthDate: String, consent: Boolean) = runAuthTask {
+        val preferences = getApplication<Application>().getSharedPreferences("apple_sign_in", 0)
+        val state = preferences.getString("state", null) ?: error("Apple sign-in expired. Please try again.")
+        ApiClient.request("auth/apple/complete", HttpMethod.Post, obj(
+            "state" to state,
+            "displayName" to name.trim(),
+            "dateOfBirth" to birthDate,
+            "consent" to consent,
+        ))
+        preferences.edit().remove("state").apply()
+        appleNeedsProfileSetup.value = false
+        finishAppleSignIn()
+    }
+    fun cancelAppleSignIn() {
+        getApplication<Application>().getSharedPreferences("apple_sign_in", 0).edit().remove("state").apply()
+        appleNeedsProfileSetup.value = false
+        appleAuthorizationUrl.value = null
+    }
+    private suspend fun finishAppleSignIn() {
+        refresh()
+        phase.value = SessionPhase.SignedIn
+        viewModelScope.launch { reportPlatformVisit(); refreshUnread(); runCatching { PushNotifications.register() }.discard() }
     }
     fun logout() = viewModelScope.launch {
         stopEntitlementMonitoring()

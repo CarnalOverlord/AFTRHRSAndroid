@@ -25,7 +25,7 @@ import za.co.aftrhrs.BuildConfig
 
 @Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-fun AboutAftrhrsSheet(onDismiss: () -> Unit) {
+fun AboutAftrhrsSheet(onDismiss: () -> Unit, onContactSupport: () -> Unit) {
     val context = LocalContext.current
     fun open(url: String) = PublicLinks.open(context, url)
 
@@ -53,7 +53,7 @@ fun AboutAftrhrsSheet(onDismiss: () -> Unit) {
                 Icon(Icons.Default.Description, contentDescription = null)
                 Text(" Terms of Use / End User Licence Agreement")
             }
-            TextButton(onClick = { open(PublicLinks.SUPPORT) }) {
+            TextButton(onClick = onContactSupport) {
                 Icon(Icons.Default.SupportAgent, contentDescription = null)
                 Text(" Contact Support")
             }

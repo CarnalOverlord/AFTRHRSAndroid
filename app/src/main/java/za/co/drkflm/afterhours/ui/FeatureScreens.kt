@@ -492,7 +492,7 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
     var items by remember { mutableStateOf<JsonArray>(JsonArray(emptyList())) }
     var selected by remember { mutableStateOf<String?>(null) }
     suspend fun load() {
-        val data=ApiClient.request(when(tab){0->"likes/received";1->"likes";else->"likes/matches"})
+        val data=ApiClient.request(when(tab){0->"likes/received";1->"likes";2->"likes/matches";else->"crushes"})
         items=if(data is JsonArray)data else data.jsonObject.array("items")
         runCatching { crushCount=ApiClient.request("crushes/count").jsonObject.int("count") }.discard()
     }
@@ -508,9 +508,9 @@ private fun profileSocialDestination(key:String,title:String,raw:String?):Profil
             }
             Text(crushCount?.toString()?:"—",fontWeight=FontWeight.Bold,color=Lavender,style=MaterialTheme.typography.titleLarge)
         }
-        PrimaryTabRow(tab){Tab(tab==0,{tab=0},text={Text("Liked you")});Tab(tab==1,{tab=1},text={Text("You liked")});Tab(tab==2,{tab=2},text={Text("Matches")})}
+        PrimaryScrollableTabRow(tab,edgePadding=12.dp){Tab(tab==0,{tab=0},text={Text("Liked you",maxLines=1)});Tab(tab==1,{tab=1},text={Text("You liked",maxLines=1)});Tab(tab==2,{tab=2},text={Text("Matches",maxLines=1)});Tab(tab==3,{tab=3},text={Text("My Crushes",maxLines=1)})}
         LazyColumn {
-            if(items.isEmpty()) item { Text("No likes here yet.",color=Muted,modifier=Modifier.padding(24.dp)) }
+            if(items.isEmpty()) item { Text(if(tab==3)"You haven’t crushed on anyone yet." else "No likes here yet.",color=Muted,modifier=Modifier.padding(24.dp)) }
             items(items.size) { i ->
                 val p=items[i].jsonObject
                 val detail=p.strOrNull("bio").visibleProfileValue()?:p.strOrNull("city").visibleProfileValue()
@@ -1910,7 +1910,7 @@ private val groupBubblePalette = listOf(
 
 
 
-@Composable fun MeScreen(vm:AppViewModel,lockEnabled:Boolean,setLock:(Boolean)->Unit,openPremium:()->Unit){val context=LocalContext.current;fun openLegal(url:String){PublicLinks.open(context,url){vm.error.value="Unable to open this page."}};val u=vm.user.value;val profile=u?.objectOrNull("profile");fun contactSupport(){val username=profile?.str("displayName")?.takeIf{it.isNotBlank()}?:"Not available";val packageInfo=context.packageManager.getPackageInfo(context.packageName,0);val appVersion=packageInfo.versionName?:"Unknown";val appBuild=androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageInfo).toString();val body="Hi AFTRHRS Support,\n\nComments:\n\n\n--- Device information ---\nUsername: $username\nDevice type: ${Build.MANUFACTURER} ${Build.MODEL}\nApp version: $appVersion ($appBuild)";val intent=Intent(Intent.ACTION_SENDTO,"mailto:support@aftrhrs.co.za".toUri()).putExtra(Intent.EXTRA_SUBJECT,"AFTRHRS app support").putExtra(Intent.EXTRA_TEXT,body);runCatching{context.startActivity(intent)}.onFailure{vm.error.value="No email app is available to contact support."}};val isAdmin=u?.str("role") in setOf("ADMIN","SUPER_ADMIN");val canCustomizeIcon=vm.entitlements.value?.bool("customAppIcons") == true;val identityVerified=u?.str("verification")?.equals("APPROVED",ignoreCase=true)==true;val locationSharing=u?.objectOrNull("preference")?.bool("locationSharing")==true;var locationBusy by remember{mutableStateOf(false)};val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){grants->if(grants.values.any{it})vm.runTask{publishCurrentLocation(context);vm.refresh()}else vm.error.value="Location access is required to share your current area."};var ageAssurance by remember{mutableStateOf<JsonObject?>(null)};var ageAssuranceScreen by remember{mutableStateOf(false)};var ageCameraScreen by remember{mutableStateOf(false)};LaunchedEffect(Unit){runCatching{ApiClient.request("liveness/status").jsonObject["ageAssurance"]?.jsonObject}.onSuccess{ageAssurance=it}};var editor by remember{mutableStateOf(false)};var galleries by remember{mutableStateOf(false)};var partners by remember{mutableStateOf(false)};var appIcons by remember{mutableStateOf(false)};var privacy by remember{mutableStateOf(false)};var about by remember{mutableStateOf(false)};var profileViews by remember{mutableStateOf(false)};var adminPanel by remember{mutableStateOf(false)};var identityBadge by remember{mutableStateOf(false)};var deletePrompt by remember{mutableStateOf(false)};var deletingAccount by remember{mutableStateOf(false)};var deleteConfirmation by remember{mutableStateOf("")};var selectedProfile by remember{mutableStateOf<String?>(null)};selectedProfile?.let{ProfileScreen(vm,it){selectedProfile=null};return};if(editor){ProfileEditor(vm,{ editor=false; openPremium() }){editor=false};return};if(identityBadge){OptionalIdentityVerificationScreen(vm){identityBadge=false};return};if(profileViews){ProfileViewsScreen(vm,{profileViews=false}){id->profileViews=false;selectedProfile=id};return};if(adminPanel&&isAdmin){AdminReviewScreen(vm){adminPanel=false};return};if(ageAssuranceScreen){AgeAssuranceScreen(vm,ageAssurance,{ageAssuranceScreen=false},{ageAssuranceScreen=false;ageCameraScreen=true}){ageAssuranceScreen=false;identityBadge=true};return};if(galleries){SharedGalleries(vm){galleries=false};return};if(partners){LinkedPartners(vm,{partners=false}){id->partners=false;selectedProfile=id};return};if(appIcons){AppIconPicker(canCustomizeIcon){appIcons=false};return};if(privacy){PrivacySettings(vm, dismiss={privacy=false});return};if(about){AboutAftrhrsSheet{about=false};return};Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+@Composable fun MeScreen(vm:AppViewModel,lockEnabled:Boolean,setLock:(Boolean)->Unit,openPremium:()->Unit){val context=LocalContext.current;fun openLegal(url:String){PublicLinks.open(context,url){vm.error.value="Unable to open this page."}};val u=vm.user.value;val profile=u?.objectOrNull("profile");var supportRequest by remember{mutableStateOf(false)};fun contactSupport(){supportRequest=true};val isAdmin=u?.str("role") in setOf("ADMIN","SUPER_ADMIN");val canCustomizeIcon=vm.entitlements.value?.bool("customAppIcons") == true;val identityVerified=u?.str("verification")?.equals("APPROVED",ignoreCase=true)==true;val locationSharing=u?.objectOrNull("preference")?.bool("locationSharing")==true;var locationBusy by remember{mutableStateOf(false)};val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){grants->if(grants.values.any{it})vm.runTask{publishCurrentLocation(context);vm.refresh()}else vm.error.value="Location access is required to share your current area."};var ageAssurance by remember{mutableStateOf<JsonObject?>(null)};var ageAssuranceScreen by remember{mutableStateOf(false)};var ageCameraScreen by remember{mutableStateOf(false)};LaunchedEffect(Unit){runCatching{ApiClient.request("liveness/status").jsonObject["ageAssurance"]?.jsonObject}.onSuccess{ageAssurance=it}};var editor by remember{mutableStateOf(false)};var galleries by remember{mutableStateOf(false)};var partners by remember{mutableStateOf(false)};var appIcons by remember{mutableStateOf(false)};var privacy by remember{mutableStateOf(false)};var about by remember{mutableStateOf(false)};var profileViews by remember{mutableStateOf(false)};var adminPanel by remember{mutableStateOf(false)};var identityBadge by remember{mutableStateOf(false)};var deletePrompt by remember{mutableStateOf(false)};var deletingAccount by remember{mutableStateOf(false)};var deleteConfirmation by remember{mutableStateOf("")};var selectedProfile by remember{mutableStateOf<String?>(null)};selectedProfile?.let{ProfileScreen(vm,it){selectedProfile=null};return};if(editor){ProfileEditor(vm,{ editor=false; openPremium() }){editor=false};return};if(identityBadge){OptionalIdentityVerificationScreen(vm){identityBadge=false};return};if(profileViews){ProfileViewsScreen(vm,{profileViews=false}){id->profileViews=false;selectedProfile=id};return};if(adminPanel&&isAdmin){AdminReviewScreen(vm){adminPanel=false};return};if(ageAssuranceScreen){AgeAssuranceScreen(vm,ageAssurance,{ageAssuranceScreen=false},{ageAssuranceScreen=false;ageCameraScreen=true}){ageAssuranceScreen=false;identityBadge=true};return};if(galleries){SharedGalleries(vm){galleries=false};return};if(partners){LinkedPartners(vm,{partners=false}){id->partners=false;selectedProfile=id};return};if(appIcons){AppIconPicker(canCustomizeIcon){appIcons=false};return};if(privacy){PrivacySettings(vm, dismiss={privacy=false});return};if(about){AboutAftrhrsSheet(onDismiss={about=false},onContactSupport={about=false;supportRequest=true});return};Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     Header("Me", "Your profile and privacy")
     Column(Modifier.padding(horizontal = 18.dp).glassCard()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1997,7 +1997,7 @@ private val groupBubblePalette = listOf(
         SettingsItem(Icons.Default.Groups, "Community Guidelines", "How members can keep AFTRHRS safe") { openLegal(PublicLinks.COMMUNITY_GUIDELINES) }
         SettingsItem(Icons.Default.PanTool, "Privacy Policy", "How we protect your data") { openLegal(PublicLinks.PRIVACY) }
         SettingsItem(Icons.Default.Description, "End User Licence Agreement", "Read the AFTRHRS EULA") { openLegal(PublicLinks.TERMS) }
-        SettingsItem(Icons.Default.SupportAgent, "Contact Support", "Email the AFTRHRS support team") { contactSupport() }
+        SettingsItem(Icons.Default.SupportAgent, "Contact Support", "Send a message to the AFTRHRS team") { contactSupport() }
         if (ageAssurance != null && ageAssurance?.strOrNull("status") != "PASSED" &&
             (ageAssurance?.bool("enabled") == true || ageAssurance?.strOrNull("status") != "NOT_STARTED")
         ) {
@@ -2013,6 +2013,7 @@ private val groupBubblePalette = listOf(
     SettingsItem(Icons.AutoMirrored.Filled.Logout, "Sign out", null) { vm.logout() }
     Spacer(Modifier.height(24.dp))
 }
+    if(supportRequest)SupportRequestDialog(vm){supportRequest=false}
     if(deletePrompt)AlertDialog(
 
     onDismissRequest={if(!deletingAccount)deletePrompt=false},
@@ -2036,6 +2037,48 @@ private val groupBubblePalette = listOf(
         }
     },enabled=!deletingAccount&&deleteConfirmation=="DELETE"){Text(if(deletingAccount)"Deleting…" else "Delete account")}}
 )}
+
+@Composable private fun SupportRequestDialog(vm:AppViewModel,dismiss:()->Unit){
+    val context=LocalContext.current
+    val categories=listOf("Account & login","Billing","Technical issue","Other")
+    var category by remember{mutableStateOf(categories.first())}
+    var subject by remember{mutableStateOf("")}
+    var message by remember{mutableStateOf("")}
+    var menuOpen by remember{mutableStateOf(false)}
+    var sending by remember{mutableStateOf(false)}
+    var sent by remember{mutableStateOf(false)}
+    var error by remember{mutableStateOf<String?>(null)}
+    if(sent){
+        AlertDialog(onDismissRequest=dismiss,title={Text("Request sent")},text={Text("Your message has been sent to AFTRHRS Support. We’ll reply to the email address on your account.")},confirmButton={TextButton(onClick=dismiss){Text("Done")}})
+    }else AlertDialog(
+        onDismissRequest={if(!sending)dismiss()},
+        title={Text("Contact Support")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text("Send us a message without leaving AFTRHRS. Your account and app details will be included so we can follow up.",color=Muted,style=MaterialTheme.typography.bodySmall)
+            Box {
+                OutlinedButton(onClick={menuOpen=true},modifier=Modifier.fillMaxWidth(),enabled=!sending){Text(category,modifier=Modifier.weight(1f));Icon(Icons.Default.ArrowDropDown,null)}
+                DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}){categories.forEach{option->DropdownMenuItem(text={Text(option)},onClick={category=option;menuOpen=false})}}
+            }
+            OutlinedTextField(value=subject,onValueChange={subject=it.take(120)},label={Text("Subject")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!sending)
+            OutlinedTextField(value=message,onValueChange={message=it.take(5000)},label={Text("How can we help?")},minLines=4,maxLines=7,modifier=Modifier.fillMaxWidth(),enabled=!sending)
+            error?.let{Text(it,color=HotPink,style=MaterialTheme.typography.bodySmall)}
+        }},
+        dismissButton={TextButton(onClick=dismiss,enabled=!sending){Text("Cancel")}},
+        confirmButton={TextButton(enabled=!sending&&subject.trim().length>=3&&message.trim().length>=10,onClick={
+            sending=true;error=null
+            vm.runTask {
+                try {
+                    val info=context.packageManager.getPackageInfo(context.packageName,0)
+                    val version=info.versionName?:"Unknown"
+                    val build=androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info).toString()
+                    ApiClient.request("support/request",HttpMethod.Post,obj("category" to category,"subject" to subject.trim(),"message" to message.trim(),"deviceType" to "${Build.MANUFACTURER} ${Build.MODEL}","appVersion" to version,"appBuild" to build))
+                    sent=true
+                }catch(e:Exception){error=e.message?:"Your support request could not be sent. Please try again shortly."}
+                finally{sending=false}
+            }
+        }){Text(if(sending)"Sending…" else "Send request")}}
+    )
+}
 
 private fun profileViewTime(value:String?):String?=value?.let{runCatching{DateUtils.getRelativeTimeSpanString(Instant.parse(it).toEpochMilli(),System.currentTimeMillis(),DateUtils.MINUTE_IN_MILLIS).toString()}.getOrNull()}
 

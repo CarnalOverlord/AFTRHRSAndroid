@@ -72,8 +72,8 @@ class AftrhrsMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         val data = message.data
-        if (MainActivity.isForeground) return
         val type = data["type"].orEmpty()
+        if (MainActivity.isForeground && type != "CRUSH") return
         val title = message.notification?.title ?: data["title"] ?: "AFTRHRS"
         val body = message.notification?.body ?: data["body"] ?: "You have a new notification"
         val channel = if (type == "MESSAGE") "messages" else "activity"
