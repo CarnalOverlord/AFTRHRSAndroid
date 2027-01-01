@@ -19,7 +19,7 @@ android {
         applicationId = "za.co.aftrhrs"
         minSdk = 26
         targetSdk = 37
-        versionCode = 71
+        versionCode = 72
         versionName = "1.7.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

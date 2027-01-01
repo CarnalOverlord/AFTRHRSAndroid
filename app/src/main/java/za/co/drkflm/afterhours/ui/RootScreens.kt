@@ -178,6 +178,7 @@ import kotlin.coroutines.resume
 
 @Composable private fun AuthScreen(vm: AppViewModel) {
     var join by remember { mutableStateOf(false) }; var email by remember { mutableStateOf("") }; val passwordState = rememberTextFieldState(); val password = passwordState.text.toString(); var name by remember { mutableStateOf("") }; var birth by remember { mutableStateOf(LocalDate.now().minusYears(25).toString()) }; var consent by remember { mutableStateOf(false) }
+    var supportRequest by remember { mutableStateOf(false) }
     var recovering by remember { mutableStateOf(false) }
     var recoveryEmail by remember { mutableStateOf("") }
     var recoveryBusy by remember { mutableStateOf(false) }
@@ -271,8 +272,9 @@ import kotlin.coroutines.resume
             TextButton(onClick={openPublicPage(PublicLinks.CHILD_SAFETY_STANDARDS)}) { Text("Child Safety Standards") }
             TextButton(onClick={openPublicPage(PublicLinks.CHILD_SAFETY_REPORT)}) { Text("Report a concern") }
         }
-        TextButton(onClick={openPublicPage(PublicLinks.SUPPORT)}) { Text("Contact Support") }
+        TextButton(onClick={supportRequest=true}) { Text("Contact Support") }
     }
+    if (supportRequest) SupportRequestDialog(vm, contactEmailRequired=true) { supportRequest=false }
 }
 
 private data class VerificationStep(val id:String,val slug:String,val title:String,val help:String)
