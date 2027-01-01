@@ -86,7 +86,7 @@ fun MemberReportDialog(
                     if (childSafety) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                             Text("Child safety concern", style = MaterialTheme.typography.titleSmall)
-                            Text("Child safety reports receive priority review. Please provide a factual description of your concern. Do not download, screenshot, copy, forward or attach suspected child sexual abuse material.")
+                            Text("Submitting this child-safety report immediately suspends the reported active account and revokes its sessions while the safety team investigates. This is a precaution, not a final finding. If you identify a supported media item, member access to that item is blocked as well. Please report in good faith and give factual details. Do not download, screenshot, copy, forward or attach suspected child sexual abuse material.")
                             Spacer(Modifier.height(6.dp))
                             Text("If a child is in immediate danger, contact local emergency services or police.")
                             TextButton(onClick = { PublicLinks.open(context, PublicLinks.CHILD_SAFETY_STANDARDS) { error = "Unable to open the Child Safety Standards. Check your connection and try again." } }) {
@@ -127,9 +127,13 @@ fun MemberReportDialog(
                                 reportAccepted = true
                                 if (blockAfterReport) ApiClient.request("blocks", HttpMethod.Post, za.co.aftrhrs.data.obj("userId" to memberId))
                                 if (ReportContract.isChildSafety(reason)) {
-                                    confirmation = if (result["subjectSuspended"]?.jsonPrimitive?.booleanOrNull == true)
-                                        "Your child safety report has been submitted. The reported account is suspended while the AFTRHRS safety team reviews the case."
-                                    else "Your child safety report has been submitted to the AFTRHRS safety team for review."
+                                    val suspension = if (result["subjectSuspended"]?.jsonPrimitive?.booleanOrNull == true)
+                                        "The reported account is suspended while the AFTRHRS safety team reviews the case."
+                                    else "The report is with the AFTRHRS safety team for review."
+                                    val media = if (result["reportedMediaRestricted"]?.jsonPrimitive?.booleanOrNull == true)
+                                        " The reported media item is blocked from member access while it is reviewed."
+                                    else ""
+                                    confirmation = "Your child safety report has been submitted. $suspension$media"
                                 }
                                 submitted = true
                             } catch (e: Exception) {
