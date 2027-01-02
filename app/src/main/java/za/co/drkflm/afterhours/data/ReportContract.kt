@@ -11,6 +11,7 @@ object ReportContract {
     val ordinaryReasons = listOf(
         "Fake Profile",
         "Inappropriate content",
+        "Violence",
         "Scam or commercial",
         "Identity-based hate",
     )
@@ -22,6 +23,14 @@ object ReportContract {
         "Child sexual abuse material (CSAM)",
         "Grooming or sexual solicitation of a minor",
     )
+
+    fun contentLabel(contentType: String?): String = when (contentType) {
+        "PROFILE_PHOTO" -> "profile photo"
+        "CHAT_MESSAGE" -> "chat message or its media"
+        "STATUS" -> "status"
+        "GALLERY_PHOTO" -> "Vault photo"
+        else -> "member profile"
+    }
 
     fun isChildSafety(reason: String): Boolean = reason in childSafetyReasons
 

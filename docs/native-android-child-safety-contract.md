@@ -18,6 +18,7 @@ Supported reasons:
 
 - `Fake Profile`
 - `Inappropriate content`
+- `Violence`
 - `Scam or commercial`
 - `Identity-based hate`
 - `Underage` (legacy)

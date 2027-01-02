@@ -50,18 +50,18 @@ fun MemberReportDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    var reason by remember(memberId) { mutableStateOf(ReportContract.ordinaryReasons.first()) }
-    var details by remember(memberId) { mutableStateOf("") }
-    var busy by remember(memberId) { mutableStateOf(false) }
-    val submissionLock = remember(memberId) { SingleSubmissionGuard() }
-    var submitted by remember(memberId) { mutableStateOf(false) }
-    var error by remember(memberId) { mutableStateOf<String?>(null) }
-    var confirmation by remember(memberId) { mutableStateOf<String?>(null) }
+    var reason by remember(memberId, contentType, contentId) { mutableStateOf(ReportContract.ordinaryReasons.first()) }
+    var details by remember(memberId, contentType, contentId) { mutableStateOf("") }
+    var busy by remember(memberId, contentType, contentId) { mutableStateOf(false) }
+    val submissionLock = remember(memberId, contentType, contentId) { SingleSubmissionGuard() }
+    var submitted by remember(memberId, contentType, contentId) { mutableStateOf(false) }
+    var error by remember(memberId, contentType, contentId) { mutableStateOf<String?>(null) }
+    var confirmation by remember(memberId, contentType, contentId) { mutableStateOf<String?>(null) }
     val childSafety = ReportContract.isChildSafety(reason)
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(if (submitted) "Report submitted" else "Report $memberName") },
+        title = { Text(if (submitted) "Report submitted" else if (contentId != null) "Report this item" else "Report $memberName") },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -73,7 +73,8 @@ fun MemberReportDialog(
                     else "Your report has been submitted. Thank you for helping keep the community safe.")
                 } else {
                     Text("Choose the reason that best describes your concern.", style = MaterialTheme.typography.bodyMedium)
-                    Text("Report about: $memberName", style = MaterialTheme.typography.labelLarge)
+                    Text("Reported member: $memberName", style = MaterialTheme.typography.labelLarge)
+                    if (contentId != null) Text("Selected item: ${ReportContract.contentLabel(contentType)}", style = MaterialTheme.typography.labelLarge)
                     Text("Community concerns", color = MaterialTheme.colorScheme.secondary)
                     ReportContract.ordinaryReasons.forEach { option ->
                         ReasonRow(option, reason == option) { reason = option; error = null }

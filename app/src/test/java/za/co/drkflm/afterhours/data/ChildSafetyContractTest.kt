@@ -12,7 +12,7 @@ import java.time.LocalDate
 class ChildSafetyContractTest {
     @Test fun `report categories retain existing values and match backend values`() {
         assertEquals(
-            listOf("Fake Profile", "Inappropriate content", "Scam or commercial", "Identity-based hate"),
+            listOf("Fake Profile", "Inappropriate content", "Violence", "Scam or commercial", "Identity-based hate"),
             ReportContract.ordinaryReasons,
         )
         assertEquals("Underage", ReportContract.childSafetyReasons.first())
