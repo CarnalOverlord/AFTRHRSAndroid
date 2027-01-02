@@ -515,9 +515,20 @@ internal suspend fun publishCurrentLocation(context: android.content.Context) {
     } ?: return
     // Reject invalid coordinates rather than submitting the device's fallback 0,0.
     if (!(-90.0..90.0).contains(location.latitude) || !(-180.0..180.0).contains(location.longitude)) return
+    val city = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            if (!android.location.Geocoder.isPresent()) return@runCatching "Current area"
+            @Suppress("DEPRECATION")
+            val address = android.location.Geocoder(context, java.util.Locale.ENGLISH)
+                .getFromLocation(location.latitude, location.longitude, 1)
+                ?.firstOrNull()
+            address?.locality?.trim()?.takeIf { it.isNotEmpty() }?.take(100) ?: "Current area"
+        }.getOrDefault("Current area")
+    }
     ApiClient.request("location/current", HttpMethod.Post, obj(
         "latitude" to location.latitude,
         "longitude" to location.longitude,
-        "accuracy" to location.accuracy.toDouble().coerceAtLeast(0.1)
+        "accuracy" to location.accuracy.toDouble().coerceAtLeast(0.1),
+        "city" to city,
     ))
 }
