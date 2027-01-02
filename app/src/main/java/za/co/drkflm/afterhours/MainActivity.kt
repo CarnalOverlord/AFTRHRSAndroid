@@ -41,6 +41,7 @@ class MainActivity : FragmentActivity() {
     private var authError by mutableStateOf<String?>(null)
     private var pushIntent by mutableStateOf<Intent?>(null)
     private var appleCallbackUri by mutableStateOf<android.net.Uri?>(null)
+    private var googleCallbackUri by mutableStateOf<android.net.Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +53,7 @@ class MainActivity : FragmentActivity() {
         locked = lockEnabled
         pushIntent = intent
         appleCallbackUri = intent.data?.takeIf(::isAppleCallback)
+        googleCallbackUri = intent.data?.takeIf(::isGoogleCallback)
         setContent {
             AftrhrsTheme {
                 val vm: AppViewModel = viewModel()
@@ -94,13 +96,24 @@ class MainActivity : FragmentActivity() {
                         else -> vm.error.value = "Apple sign-in could not be completed. Please try again."
                     }
                 }
+                LaunchedEffect(googleCallbackUri,vm.phase.value) {
+                    val callback = googleCallbackUri ?: return@LaunchedEffect
+                    if (vm.phase.value == SessionPhase.Loading) return@LaunchedEffect
+                    googleCallbackUri = null
+                    val state = callback.getQueryParameter("state")
+                    when (callback.getQueryParameter("error")) {
+                        "cancelled" -> vm.cancelGoogleSignIn()
+                        null -> if (state.isNullOrBlank()) vm.error.value = "Google sign-in did not return its state. Please try again." else vm.completeGoogleSignIn(state)
+                        else -> { vm.cancelGoogleSignIn(); vm.error.value = "Google sign-in could not be completed. Please try again." }
+                    }
+                }
                 AftrhrsRoot(vm, locked, authenticating, authError, lockEnabled,
                     unlock = ::authenticateUnlock,
                     setLock = { enabled -> authenticate("${if (enabled) "Turn on" else "Turn off"} App Lock") { lockEnabled = enabled; locked = false; getPreferences(MODE_PRIVATE).edit { putBoolean("app_lock", enabled) } } })
             }
         }
     }
-    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);pushIntent=intent;appleCallbackUri=intent.data?.takeIf(::isAppleCallback)}
+    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);pushIntent=intent;appleCallbackUri=intent.data?.takeIf(::isAppleCallback);googleCallbackUri=intent.data?.takeIf(::isGoogleCallback)}
     override fun onStop() { isForeground = false; super.onStop(); if (lockEnabled && !isChangingConfigurations) locked = true }
     override fun onStart() { super.onStart(); isForeground = true; PushNotifications.clearDelivered(this); if (locked) authenticateUnlock() }
     private fun authenticateUnlock() = authenticate("Unlock AFTRHRS") { locked = false }
@@ -120,3 +133,5 @@ class MainActivity : FragmentActivity() {
 
 private fun isAppleCallback(uri: android.net.Uri): Boolean =
     uri.scheme == "aftrhrs" && uri.host == "auth" && uri.path == "/apple/callback"
+private fun isGoogleCallback(uri: android.net.Uri): Boolean =
+    uri.scheme == "aftrhrs" && uri.host == "auth" && uri.path == "/google/callback"

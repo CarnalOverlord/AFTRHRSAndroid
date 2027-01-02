@@ -34,6 +34,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var appleNeedsProfileSetup = androidx.compose.runtime.mutableStateOf(false)
     var appleProfileEmail = androidx.compose.runtime.mutableStateOf("")
     var appleProfileName = androidx.compose.runtime.mutableStateOf("")
+    var googleAuthorizationUrl = androidx.compose.runtime.mutableStateOf<String?>(null)
+    var googleNeedsProfileSetup = androidx.compose.runtime.mutableStateOf(false)
+    var googleProfileEmail = androidx.compose.runtime.mutableStateOf("")
+    var googleProfileName = androidx.compose.runtime.mutableStateOf("")
 
     val canEnter: Boolean get() {
         // Liveness and age assurance are not access gates in this app flow.
@@ -197,6 +201,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         preferences.edit().remove("state").apply()
         finishAppleSignIn()
+    }
+    fun startGoogleSignIn() = runAuthTask {
+        val state = java.util.UUID.randomUUID().toString().replace("-", "") + java.util.UUID.randomUUID().toString().replace("-", "")
+        val nonce = java.util.UUID.randomUUID().toString().replace("-", "") + java.util.UUID.randomUUID().toString().replace("-", "")
+        val verifier = java.util.UUID.randomUUID().toString().replace("-", "") + java.util.UUID.randomUUID().toString().replace("-", "")
+        val response = ApiClient.request("auth/google/start", HttpMethod.Post, obj(
+            "platform" to "android", "state" to state, "nonce" to nonce, "codeVerifier" to verifier,
+        )).jsonObject
+        val authorizationUrl = response.strOrNull("authorizationUrl") ?: error("Google sign-in is not configured yet.")
+        getApplication<Application>().getSharedPreferences("google_sign_in", 0).edit().putString("state", state).apply()
+        googleAuthorizationUrl.value = authorizationUrl
+    }
+    fun completeGoogleSignIn(state: String) = runAuthTask {
+        val preferences = getApplication<Application>().getSharedPreferences("google_sign_in", 0)
+        if (preferences.getString("state", null) != state) error("Google sign-in state did not match. Please try again.")
+        val response = ApiClient.request("auth/google/complete", HttpMethod.Post, obj("state" to state)).jsonObject
+        if (response["needsProfileSetup"]?.jsonPrimitive?.booleanOrNull == true) {
+            googleNeedsProfileSetup.value = true
+            googleProfileEmail.value = response.strOrNull("email") ?: ""
+            googleProfileName.value = response.strOrNull("displayName") ?: ""
+            return@runAuthTask
+        }
+        preferences.edit().remove("state").apply()
+        finishGoogleSignIn()
+    }
+    fun completeGoogleProfile(name: String, birthDate: String, consent: Boolean) = runAuthTask {
+        val preferences = getApplication<Application>().getSharedPreferences("google_sign_in", 0)
+        val state = preferences.getString("state", null) ?: error("Google sign-in expired. Please try again.")
+        ApiClient.request("auth/google/complete", HttpMethod.Post, obj(
+            "state" to state, "displayName" to name.trim(), "dateOfBirth" to birthDate, "consent" to consent,
+        ))
+        preferences.edit().remove("state").apply()
+        googleNeedsProfileSetup.value = false
+        finishGoogleSignIn()
+    }
+    fun cancelGoogleSignIn() {
+        getApplication<Application>().getSharedPreferences("google_sign_in", 0).edit().remove("state").apply()
+        googleNeedsProfileSetup.value = false
+        googleAuthorizationUrl.value = null
+    }
+    private suspend fun finishGoogleSignIn() {
+        refresh()
+        phase.value = SessionPhase.SignedIn
+        viewModelScope.launch { reportPlatformVisit(); refreshUnread(); runCatching { PushNotifications.register() }.discard() }
     }
     fun completeAppleProfile(name: String, birthDate: String, consent: Boolean) = runAuthTask {
         val preferences = getApplication<Application>().getSharedPreferences("apple_sign_in", 0)
